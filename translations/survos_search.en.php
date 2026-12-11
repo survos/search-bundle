@@ -38,6 +38,8 @@ return [
     'facet' => [
         'search' => 'Search %facet%',
         'search_placeholder' => 'Search',
+        'search_relation_placeholder' => 'Find a %facet%…',
+        'searching' => 'Searching…',
         'no_search_results' => 'No search results',
         'expand' => 'Expand %facet%',
         'collapse' => 'Collapse %facet%',

@@ -55,18 +55,7 @@ final readonly class ElasticsearchQueryBuilder
                 $body['sort'] = $sort;
             }
         } elseif ('semantic' === $mode) {
-            // Exact cosine cutoff over the eligible corpus, not a truncated kNN candidate set.
-            // Putting min_score inside script_score also filters aggregation collection.
-            $field = $search->getResolvedAdapterParameter('vectorField');
-            $cutoff = $query->getMinimumSimilarity() ?? $search->getResolvedAdapterParameter('minimumSimilarity');
-            $body['query'] = ['script_score' => [
-                'query' => ['bool' => ['filter' => [...$base, ['exists' => ['field' => $field]]]]],
-                'script' => [
-                    'source' => 'cosineSimilarity(params.vector, params.field) + 1.0',
-                    'params' => ['vector' => $this->queryVector($queryString, $search, true), 'field' => $field],
-                ],
-                'min_score' => 1.0 + $cutoff,
-            ]];
+            $body['query'] = $this->semanticQuery($queryString, $query, $search, $base);
             if ([] !== $filters) {
                 $body['post_filter'] = ['bool' => ['filter' => $filters]];
             }
@@ -92,12 +81,23 @@ final readonly class ElasticsearchQueryBuilder
         $aggs = [];
         foreach ($search->getFacets() as $facet) {
             $property = $facet->getProperty();
-            $field = $search->getResolvedAdapterParameter('facetFields')[$property] ?? $property;
+            $field = $this->facetField($search, $property);
             $values = ['terms' => ['field' => $field, 'size' => $search->getResolvedAdapterParameter('maxFacetValues')]];
             $scoped = in_array($mode, ['lexical', 'semantic'], true) || '' === $queryString;
             $aggs[$property] = $scoped
                 ? ['filter' => ['bool' => ['filter' => $this->filters($query, $search, $property)]], 'aggs' => ['values' => $values]]
                 : $values;
+            // Selected values are always reported with their counts, even when they fall outside the
+            // top `maxFacetValues` for the current query: a separate terms agg restricted to them.
+            $selected = $this->selectedValues($query, $property);
+            if ([] !== $selected) {
+                $selectedAgg = ['terms' => ['field' => $field, 'size' => count($selected), 'include' => $selected]];
+                if ($scoped) {
+                    $aggs[$property]['aggs']['selected'] = $selectedAgg;
+                } else {
+                    $aggs[$property.'__selected'] = $selectedAgg;
+                }
+            }
             $component = $facet->getDisplayComponent();
             if (in_array($search->getResolvedAdapterParameter('mappings')[$property]['type'] ?? '', ['long', 'integer', 'double', 'float'], true)
                 || (is_string($component)
@@ -115,6 +115,144 @@ final readonly class ElasticsearchQueryBuilder
         }
 
         return $body;
+    }
+
+    /**
+     * Body of a facet value search on a plain (keyword) facet: the values of `$property` containing
+     * `$text`, case-insensitively, with their counts under the current query and every filter but the
+     * facet's own. Matching runs on the facet's own keyword field through a terms `include` pattern, so
+     * buckets carry the stored value (original case, exactly what a filter accepts back) and no
+     * normalized sub-field or reindex is needed.
+     *
+     * @return array<string, mixed>
+     */
+    public function facetValuesBody(Query $query, SearchInterface $search, string $property, string $text, int $size): array
+    {
+        $terms = ['field' => $this->facetField($search, $property), 'size' => max(1, $size)];
+        $pattern = self::includePattern($text);
+        if (null !== $pattern) {
+            $terms['include'] = $pattern;
+        }
+
+        return [
+            'size' => 0,
+            'track_total_hits' => false,
+            'query' => $this->facetScopeQuery($query, $search, $property),
+            'aggs' => ['values' => ['terms' => $terms]],
+        ];
+    }
+
+    /**
+     * Body counting documents per related id for a relation facet's candidates (ids from the relation
+     * index matching the typed text), under the same scope as {@see facetValuesBody()}.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, mixed>
+     */
+    public function relationCountsBody(Query $query, SearchInterface $search, string $property, array $ids): array
+    {
+        return [
+            'size' => 0,
+            'track_total_hits' => false,
+            'query' => $this->facetScopeQuery($query, $search, $property),
+            'aggs' => ['values' => ['terms' => [
+                'field' => $this->facetField($search, $property),
+                'size' => max(1, count($ids)),
+                'include' => array_values($ids),
+            ]]],
+        ];
+    }
+
+    /**
+     * The query a facet's counts are taken under: text, base scope, and every active filter except
+     * `$property`'s own. Lexical and semantic tabs match the facet list exactly; vector and hybrid
+     * retrieval have no exhaustive match set to aggregate, so their facet search counts the keyword
+     * matches for the same text.
+     *
+     * @return array<string, mixed>
+     */
+    public function facetScopeQuery(Query $query, SearchInterface $search, string $property): array
+    {
+        $mode = 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $search->getResolvedAdapterParameter('retrievalMode');
+        $queryString = trim($query->getQueryString());
+        $filters = [...array_values($search->getResolvedAdapterParameter('baseFilters') ?? []), ...$this->filters($query, $search, $property)];
+
+        if ('semantic' === $mode && '' !== $queryString) {
+            return $this->semanticQuery($queryString, $query, $search, $filters);
+        }
+
+        return $this->lexicalQuery($queryString, $search, $filters);
+    }
+
+    /**
+     * A terms `include` regular expression matching `$text` anywhere in a value, ignoring case.
+     *
+     * Lucene regular expressions have no case-insensitive flag in a terms include, so each letter
+     * becomes a [xX] class. Typed spaces match one or more spaces. Null for empty text.
+     */
+    public static function includePattern(string $text): ?string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+        if ('' === $text) {
+            return null;
+        }
+        $pattern = '';
+        foreach (mb_str_split($text) as $char) {
+            if (' ' === $char) {
+                $pattern .= ' +';
+                continue;
+            }
+            $lower = mb_strtolower($char);
+            $upper = mb_strtoupper($char);
+            if ($lower !== $upper && 1 === mb_strlen($lower) && 1 === mb_strlen($upper)) {
+                $pattern .= '['.$lower.$upper.']';
+            } else {
+                // Lucene's reserved characters: . ? + * | { } [ ] ( ) " \ # @ & < > ~
+                $pattern .= str_contains('.?+*|{}[]()"\\#@&<>~', $char) ? '\\'.$char : $char;
+            }
+        }
+
+        return '.*'.$pattern.'.*';
+    }
+
+    public function facetField(SearchInterface $search, string $property): string
+    {
+        return $search->getResolvedAdapterParameter('facetFields')[$property] ?? $property;
+    }
+
+    /** @return list<string> */
+    private function selectedValues(Query $query, string $property): array
+    {
+        $filter = $query->getActiveFilter($property);
+        if (!$filter instanceof TermFilter) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map('strval', array_filter($filter->getValues(), 'is_scalar'))));
+    }
+
+    /**
+     * Exact cosine cutoff over the eligible corpus, not a truncated kNN candidate set. Putting
+     * min_score inside script_score also filters aggregation collection.
+     *
+     * @param list<array<string, mixed>> $filters
+     *
+     * @return array<string, mixed>
+     */
+    private function semanticQuery(string $queryString, Query $query, SearchInterface $search, array $filters): array
+    {
+        $field = $search->getResolvedAdapterParameter('vectorField');
+        $cutoff = $query->getMinimumSimilarity() ?? $search->getResolvedAdapterParameter('minimumSimilarity');
+
+        return ['script_score' => [
+            'query' => ['bool' => ['filter' => [...$filters, ['exists' => ['field' => $field]]]]],
+            'script' => [
+                'source' => 'cosineSimilarity(params.vector, params.field) + 1.0',
+                'params' => ['vector' => $this->queryVector($queryString, $search, true), 'field' => $field],
+            ],
+            'min_score' => 1.0 + $cutoff,
+        ]];
     }
 
     /** @param list<array<string, mixed>> $filters

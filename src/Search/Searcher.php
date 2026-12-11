@@ -13,11 +13,14 @@ declare(strict_types=1);
 
 namespace Survos\SearchBundle\Search;
 
+use Survos\SearchBundle\Adapter\AdapterInterface;
 use Survos\SearchBundle\Adapter\AdapterProvider;
+use Survos\SearchBundle\Adapter\FacetValueSearchAdapterInterface;
 use Survos\SearchBundle\Context\ContextProvider;
 use Survos\SearchBundle\Event\PostSearchEvent;
 use Survos\SearchBundle\Event\PreSearchEvent;
 use Survos\SearchBundle\EventSubscriber\ContextSubscriber;
+use Survos\SearchBundle\Search\ResultSet\FacetValue;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -61,11 +64,7 @@ readonly class Searcher
         $searchEventDispatcher->dispatch($preEvent);
         $this->eventDispatcher->dispatch($preEvent);
 
-        $adapter = $this->adapterProvider->getAdapter($search->getAdapterName());
-
-        $optionResolver = new OptionsResolver();
-        $adapter->configureParameters($optionResolver);
-        $search->setResolvedAdapterParameters($optionResolver->resolve($search->getAdapterParameters()));
+        $adapter = $this->resolveAdapter($search);
 
         if ('semantic' === $query->getSearchMode() && !$this->supportsSemanticSearch($search)) {
             throw new \LogicException('Smart Search is not available for this dataset and adapter.');
@@ -82,5 +81,52 @@ readonly class Searcher
         $this->eventDispatcher->dispatch($postEvent);
 
         return $results;
+    }
+
+    public function supportsFacetValueSearch(SearchInterface $search, string $property): bool
+    {
+        $adapter = $this->adapterProvider->getAdapter($search->getAdapterName());
+        if (!$adapter instanceof FacetValueSearchAdapterInterface) {
+            return false;
+        }
+        if ([] === $search->getResolvedAdapterParameters()) {
+            $this->resolveAdapter($search);
+        }
+
+        return $adapter->supportsFacetValueSearch($search, $property);
+    }
+
+    /**
+     * Values of one facet matching `$text`, counted under `$query` without the facet's own filter.
+     *
+     * PreSearchEvent is dispatched as for a search, so listeners that scope or rewrite the query
+     * (tenancy, fixed filters) apply to facet counts too.
+     *
+     * @return list<FacetValue>
+     */
+    public function searchFacetValues(Query $query, SearchInterface $search, string $property, string $text, int $limit = 20): array
+    {
+        $search->getFacet($property); // throws for an unconfigured facet
+        $preEvent = new PreSearchEvent($query, $search);
+        $search->getEventDispatcher()->dispatch($preEvent);
+        $this->eventDispatcher->dispatch($preEvent);
+
+        $adapter = $this->resolveAdapter($search);
+        if (!$adapter instanceof FacetValueSearchAdapterInterface || !$adapter->supportsFacetValueSearch($search, $property)) {
+            throw new \LogicException(sprintf('Facet "%s" of search "%s" does not support value search with this adapter.', $property, $search::class));
+        }
+
+        return $adapter->searchFacetValues($query, $search, $property, $text, $limit);
+    }
+
+    private function resolveAdapter(SearchInterface $search): AdapterInterface
+    {
+        $adapter = $this->adapterProvider->getAdapter($search->getAdapterName());
+
+        $optionResolver = new OptionsResolver();
+        $adapter->configureParameters($optionResolver);
+        $search->setResolvedAdapterParameters($optionResolver->resolve($search->getAdapterParameters()));
+
+        return $adapter;
     }
 }

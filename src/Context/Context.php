@@ -25,6 +25,30 @@ class Context
 
     private ?ResultSet $results = null;
 
+    /**
+     * What a facet value search needs to rebuild this search server-side: the registered search
+     * name, its build options and its fixed (non-public) filters. Signed into the facet search URL,
+     * so a browser cannot widen the scope by dropping a fixed filter. Null when the search was not
+     * rendered by the Layout component.
+     *
+     * @var array{name: string, options: array<string, mixed>, fixedFilters: array<string, mixed>}|null
+     */
+    private ?array $facetSearchContext = null;
+
+    /** @return array{name: string, options: array<string, mixed>, fixedFilters: array<string, mixed>}|null */
+    public function getFacetSearchContext(): ?array
+    {
+        return $this->facetSearchContext;
+    }
+
+    /** @param array{name: string, options: array<string, mixed>, fixedFilters: array<string, mixed>}|null $context */
+    public function setFacetSearchContext(?array $context): static
+    {
+        $this->facetSearchContext = $context;
+
+        return $this;
+    }
+
     public function getQuery(): Query
     {
         return $this->query;

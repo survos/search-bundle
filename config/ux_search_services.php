@@ -107,6 +107,7 @@ return static function (ContainerConfigurator $container) {
             ])
         ->set(Facet\RefinementList::class)
             ->arg('$contextProvider', service(ContextProvider::class))
+            ->call('setFacetSearchServices', [service('router'), service('uri_signer'), service(Searcher::class)])
             ->tag('twig.component', ['key' => 'Survos:Search:Facet:RefinementList'])
         ->set(Facet\RangeInput::class)
             ->arg('$contextProvider', service(ContextProvider::class))

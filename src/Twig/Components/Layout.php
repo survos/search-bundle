@@ -151,6 +151,7 @@ class Layout
         // PreMount runs before props are hydrated onto $this, which is why every value here comes
         // from $data. Assigning it also carries the flag into the LiveProp for re-renders.
         $this->urlRewriting = (bool) ($data['urlRewriting'] ?? false);
+        $this->name = $data['name'];
         $this->search = $this->getSearch($data['name'])->create($this->options);
         $this->applyUrlRewriting();
         $this->query = $this->getSearch($data['name'])->createQuery();
@@ -294,6 +295,13 @@ class Layout
         $this->applyFilters($searchQuery, $this->fixedFilters);
 
         $this->searcher->search($searchQuery, $this->search);
+        if ($this->contextProvider->hasCurrentContext() && null !== $this->name) {
+            $this->contextProvider->getCurrentContext()->setFacetSearchContext([
+                'name' => $this->name,
+                'options' => $this->options,
+                'fixedFilters' => $this->fixedFilters,
+            ]);
+        }
         if ($this->getSmartSearchAvailable() && null === $this->query->getMinimumSimilarity()) {
             $this->query->setMinimumSimilarity((float) $this->search->getResolvedAdapterParameters()['minimumSimilarity']);
         }
@@ -334,39 +342,9 @@ class Layout
      */
     private function applyFilters(Query $query, array $filters): void
     {
-        foreach ($filters as $property => $filter) {
-            if (!is_string($property) || '' === $property) {
-                continue;
-            }
-
-            if (is_array($filter) && (array_key_exists('min', $filter) || array_key_exists('max', $filter))) {
-                $min = $this->numericOrNull($filter['min'] ?? null);
-                $max = $this->numericOrNull($filter['max'] ?? null);
-                if (null !== $min || null !== $max) {
-                    $query->addActiveFilter(new RangeFilter($property, $min, $max));
-                }
-
-                continue;
-            }
-
-            $values = is_array($filter) && array_key_exists('values', $filter) ? $filter['values'] : $filter;
-            $values = is_array($values) ? $values : [$values];
-            $values = array_values(array_filter($values, static fn (mixed $value): bool => is_scalar($value) && '' !== trim((string) $value)));
-            if ([] !== $values) {
-                $query->addActiveFilter(new TermFilter($property, array_map('strval', $values)));
-            }
+        foreach (Query::filtersFromArray($filters) as $filter) {
+            $query->addActiveFilter($filter);
         }
-    }
-
-    private function numericOrNull(mixed $value): int|float|null
-    {
-        if (!is_numeric($value)) {
-            return null;
-        }
-
-        $number = $value + 0;
-
-        return is_int($number) || is_float($number) ? $number : null;
     }
 
     private function getSearch(string $name): SearchInterface

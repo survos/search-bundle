@@ -25,7 +25,19 @@ readonly class Facet
         private array $props = [],
         /** Sidebar block this facet belongs to (the DTO field's #[Field(group:)]); null renders it on its own. */
         private ?string $group = null,
+        /** Set for a facet over ids of another entity, labelled from that entity's index. */
+        private ?RelationFacet $relation = null,
     ) {
+    }
+
+    public function getRelation(): ?RelationFacet
+    {
+        return $this->relation;
+    }
+
+    public function isRelation(): bool
+    {
+        return null !== $this->relation;
     }
 
     public function getGroup(): ?string

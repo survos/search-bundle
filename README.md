@@ -177,6 +177,9 @@ per-retriever RRF rank details.
 
 ## Semantic search: consumer contract
 
+For facets with thousands of values (server-side facet search) and facets over ids of another
+entity (`addRelationFacet()`), see [large and relation facets](docs/large-and-relation-facets.md).
+
 Use the [Elasticsearch integration guide](docs/elasticsearch.md) for mapping, provider,
 indexing, and UI examples; see [database adapters](docs/adapters.md#backend-independent-smart-search)
 for PostgreSQL/pgvector and DuckDB configuration. This documents current source behavior;

@@ -182,6 +182,12 @@ or branch-rank details. Consult [Elastic's script-score documentation](https://w
 for exact cutoff semantics and engine restrictions. No natural-language extraction of
 structured facet values is performed; users select facets explicitly.
 
+## Large facets and relations
+
+Facets with more values than one list holds (vendors, sponsors, authors) get a server-side search
+box, and facets over ids of another entity are declared with `addRelationFacet()`. See
+[Large facets and relation facets](large-and-relation-facets.md).
+
 ## Consumer verification
 
 Before adopting the integration, verify these against the consumer's actual index:

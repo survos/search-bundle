@@ -1,6 +1,6 @@
 # RefinementList Component
 
-The `RefinementList` component allows users to filter search results based on facet values (terms). It displays checkbox options with result counts, local sorting when there are multiple values, and a search input only when the facet has enough values to show the "show more" control.
+The `RefinementList` component allows users to filter search results based on facet values (terms). It displays checkbox options with result counts, local sorting when there are multiple values, and a search input when the facet has more values than `limit`. When the engine holds more values than were rendered, the search input queries the server (Elasticsearch adapter), and selected values always show, first. See [Large facets and relation facets](../../../large-and-relation-facets.md).
 
 ## Usage
 
@@ -25,7 +25,11 @@ The property is automatically determined when using the generic Facet component:
 | `distribution.values`           | array                 | Array of facet values with their counts             |
 | `distribution.isChecked(value)` | bool                  | Whether a value is currently selected               |
 | `limit`                         | int                   | Number of items to display before "show more"       |
-| `searchable`                    | bool                  | Whether to show a local search input when values exceed `limit` |
+| `searchable`                    | bool                  | Whether to show the search input (local filter, or server search for an incomplete facet) |
+| `searchLimit`                   | int                   | Maximum values a server-side facet search returns (default 20) |
+| `distribution.label(value)`     | string                | Display label (the related entity's label for a relation facet) |
+| `distribution.details(value)`   | array                 | Extra display fields of a relation value |
+| `distribution.complete`         | bool                  | False when the engine holds more values than were rendered |
 | `valueType`                     | ?string               | Value type for sorting: `string`, `number`, `date`, or auto-detected |
 | `collapsible`                   | bool                  | Whether the header title and chevron collapse the facet body |
 | `collapsed`                     | bool                  | Whether the facet body starts collapsed                         |

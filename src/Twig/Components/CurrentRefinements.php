@@ -32,4 +32,18 @@ class CurrentRefinements
     {
         return $this->contextProvider->getCurrentContext()->getQuery()->getActiveFilters();
     }
+
+    /**
+     * Display label of a selected value: the related entity's label for a relation facet (from the
+     * current results), else the value itself.
+     */
+    public function valueLabel(string $property, string $value): string
+    {
+        $results = $this->contextProvider->getCurrentContext()->getResults();
+        if (null === $results || !isset($results->getFacetDistributions()[$property])) {
+            return $value;
+        }
+
+        return $results->getFacetDistribution($property)->getLabel($value);
+    }
 }

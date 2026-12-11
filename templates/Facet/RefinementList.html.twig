@@ -1,6 +1,10 @@
 {% set valuesCount = distribution.values|length %}
 {% set hasMultipleValues = valuesCount > 1 %}
 {% set hasShowMore = valuesCount > this.limit %}
+{# Non-null when the rendered list is not the whole facet (more values in the engine, or a relation
+   facet): the search box then asks the server instead of filtering what is rendered here. #}
+{% set facetSearchUrl = this.facetSearchUrl %}
+{% set showSearch = this.searchable and (hasShowMore or facetSearchUrl is not null) %}
 {# Controller ids come from kit-bundle's survos_stimulus() (see bu/AGENTS.md); never
    hand-write the `survos--search-bundle--…` form. The `data-ux-search-facet-*`
    attributes below are deliberately NOT stimulus_* calls -- controller.js reads those
@@ -17,7 +21,11 @@
     limit: this.limit,
     valueType: this.valueType|default('auto'),
     showMoreLabel: 'show_more'|trans(domain='survos_search'),
-    showLessLabel: 'show_less'|trans(domain='survos_search')
+    showLessLabel: 'show_less'|trans(domain='survos_search'),
+    property: property,
+    facetSearchUrl: facetSearchUrl ?? '',
+    facetSearchState: facetSearchUrl ? this.facetSearchState : {},
+    searchLimit: this.searchLimit
 }).toArray())) }}>
     <legend class="ux-search-facet__title ux-search-refinement-list__title ux-search-refinement-list__header d-flex align-items-center justify-content-between gap-2">
         <span class="ux-search-facet__title-group ux-search-refinement-list__title-group d-inline-flex align-items-center gap-1 min-w-0">
@@ -137,7 +145,7 @@
         data-ux-search-facet-panel
         {% if this.collapsible and this.collapsed %}hidden{% endif %}
     >
-        {% if this.searchable and hasShowMore %}
+        {% if showSearch %}
             {% block search %}
                 <div class="ux-search-refinement-list__search">
                     <label class="ux-search-sr-only" for="{{ property }}-facet-search">
@@ -147,7 +155,7 @@
                         class="ux-search-refinement-list__search-input ux-search-input form-control form-control-sm"
                         type="search"
                         id="{{ property }}-facet-search"
-                        placeholder="{{ 'facet.search_placeholder'|trans(domain='survos_search') }}"
+                        placeholder="{{ (this.relation ? 'facet.search_relation_placeholder' : 'facet.search_placeholder')|trans({'%facet%': label}, domain='survos_search') }}"
                         autocomplete="off"
                         {{ stimulus_target(_rl, 'searchInput') }}
                         {{ stimulus_action(_rl, 'search', 'input') }}
@@ -158,8 +166,9 @@
         {% block list %}
             <ul class="ux-search-refinement-list__list" {{ stimulus_target(_rl, 'list') }}>
                 {%- for key,value in distribution.values %}
+                    {% set checked = distribution.isChecked(key) %}
                     <li
-                        class="ux-search-refinement-list__item{{ loop.index > this.limit ? ' ux-search-refinement-list__item--exceed-limit' }}"
+                        class="ux-search-refinement-list__item{{ loop.index > this.limit and not checked ? ' ux-search-refinement-list__item--exceed-limit' }}{{ checked ? ' ux-search-refinement-list__item--checked' }}"
                         {{ stimulus_target(_rl, 'item') }}
                     >
                         <input
@@ -167,21 +176,25 @@
                             value="{{ key }}"
                             type="checkbox"
                             id="{{ property }}-{{ key }}"
-                            {%- if distribution.isChecked(key) %} checked {% endif -%}
+                            {%- if checked %} checked {% endif -%}
                             data-action="live#action"
                             data-live-action-param="toggleFacetTerm"
                             data-live-property-param="{{ property }}"
                             data-live-value-param="{{ key }}"
                         >
                         <label class="ux-search-refinement-list__label" for="{{ property }}-{{ key }}">
-                            <span class="ux-search-refinement-list__label-text" {{ stimulus_target(_rl, 'label') }}>{% block item_label %}{{ key }}{% endblock %}</span>
+                            <span class="ux-search-refinement-list__label-text" {{ stimulus_target(_rl, 'label') }}>{% block item_label %}{{ distribution.label(key) }}{% set details = distribution.details(key) %}{% if details is not empty %} <small class="ux-search-refinement-list__details text-secondary">{{ details|join(' · ') }}</small>{% endif %}{% endblock %}</span>
                             <span class="ux-search-refinement-list__count" {{ stimulus_target(_rl, 'count') }}>{{ value }}</span>
                         </label>
                     </li>
                 {% endfor -%}
             </ul>
         {% endblock %}
-        {% if this.searchable and hasShowMore %}
+        {% if facetSearchUrl %}
+            {# Filled by the controller from the facet values endpoint while the search box has text. #}
+            <ul class="ux-search-refinement-list__list ux-search-refinement-list__remote" {{ stimulus_target(_rl, 'remoteList') }} hidden aria-live="polite"></ul>
+        {% endif %}
+        {% if showSearch %}
             {% block no_results %}
                 <p
                     class="ux-search-refinement-list__no-results text-secondary small"

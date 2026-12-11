@@ -26,6 +26,8 @@ return [
     'facet' => [
         'search' => 'Rechercher dans %facet%',
         'search_placeholder' => 'Rechercher des valeurs...',
+        'search_relation_placeholder' => 'Trouver : %facet%…',
+        'searching' => 'Recherche…',
         'no_search_results' => 'Aucun résultat de recherche',
         'expand' => 'Déplier %facet%',
         'collapse' => 'Replier %facet%',

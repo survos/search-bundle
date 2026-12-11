@@ -131,6 +131,47 @@ abstract class AbstractSearch implements SearchInterface, ResetInterface
     }
 
     /**
+     * A facet over ids of a related entity: sponsors of a bill, authors of a book.
+     *
+     * The searched documents store the ids in `$property` (a keyword array); `$relationIndex` holds
+     * one document per related entity with its label, display fields and searchable name. The facet
+     * lists the most frequent ids under the current query with their labels, and its search box is an
+     * autocomplete over the relation index whose suggestions carry their counts in the current results.
+     * Filtering is by id. Elasticsearch adapter only.
+     *
+     *     $this->addRelationFacet('sponsorIds', 'Sponsor', relationIndex: 'sponsors',
+     *         labelField: 'name', searchFields: ['name', 'name._2gram', 'name._3gram'],
+     *         displayFields: ['party', 'jurisdiction']);
+     *
+     * @param list<string>         $searchFields  defaults to the label field
+     * @param list<string>         $displayFields shown beside the label
+     * @param array<string, mixed> $props         RefinementList props, as for addFacet()
+     */
+    public function addRelationFacet(
+        string $property,
+        string $label,
+        string $relationIndex,
+        string $labelField = 'name',
+        array $searchFields = [],
+        array $displayFields = [],
+        string $relationIdField = 'id',
+        int $candidates = 100,
+        array $props = [],
+        ?string $group = null,
+    ): static {
+        $this->facets[] = new Facet($property, $label, null, $props, $group, new RelationFacet(
+            index: $relationIndex,
+            labelField: $labelField,
+            searchFields: $searchFields,
+            displayFields: $displayFields,
+            idField: $relationIdField,
+            candidates: $candidates,
+        ));
+
+        return $this;
+    }
+
+    /**
      * @return Facet[]
      */
     public function getFacets(): array

@@ -141,6 +141,7 @@ final class SurvosSearchBundle extends AbstractUxBundle
             $services->set(ApiPlatform\SearchStateProvider::class);
         }
         $services->set(Controller\InstantSearchController::class)->tag('controller.service_arguments');
+        $services->set(Controller\FacetValuesController::class)->tag('controller.service_arguments');
         $services
             ->set(FieldSearchConfigurator::class)
                 ->arg('$defaultHitsPerPage', $config['default_hits_per_page'])
