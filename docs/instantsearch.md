@@ -25,7 +25,7 @@ comparison searches over the same entity are also allowed.
 
 The controller receives endpoint, name, template, sorts, and context values. Its targets are
 query, hits, stats, pagination, current, clear, sort, facet, range, and error. Each facet/range
-container declares `data-field`; a range can supply `data-label` for accessible input names. A refinement list can supply `data-value-labels` (JSON, raw value → display name) for values like `true`/`false`.
+container declares `data-field`; a range can supply `data-label` for accessible input names. A refinement list can supply `data-value-labels` (JSON, raw value → display name) for values like `true`/`false`, and `data-searchable="true"` for a search box that finds any value server-side (InstantSearch's searchForFacetValues), not only the 100 most frequent. Use it on facets with many values, such as vendors or authors.
 The template URL must return **plain Twig source**, not server-rendered hits. Browser Twig
 renders each hit with `{hit, ...context}`. Escape source values; only use raw highlight fragments
 when the selected adapter guarantees HTML encoding. Elasticsearch highlights use HTML encoding.
@@ -51,6 +51,9 @@ entities for every browser request. Adapters must return document arrays for thi
 object-returning Doctrine searches need an explicit projection before using it.
 
 This implements the lexical widgets used by Bench, not every Algolia API feature. There is no
-analytics/Insights, arbitrary filter language, geo search, search-for-facet-values, or semantic
-parity promise. Other Elasticsearch UI clients can use the existing Query/Searcher layer;
+analytics/Insights, arbitrary filter language, geo search, or semantic parity promise.
+Search-for-facet-values is supported: the helper sends `{type: "facet", facet, params: {facetQuery,
+maxFacetHits, ...}}` through `search()`, and the endpoint answers `facetHits` from the adapter's
+server-side value search (see [large and relation facets](large-and-relation-facets.md)). Adapters
+without one filter the facet's returned values instead. Other Elasticsearch UI clients can use the existing Query/Searcher layer;
 indexing and event synchronization are independent of the browser library.

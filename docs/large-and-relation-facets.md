@@ -128,6 +128,13 @@ same `toggleFacetTerm` LiveComponent action.
 Props: `searchable` (default true) turns the search box off entirely; `searchLimit` (default 20)
 caps server matches.
 
+## InstantSearch.js pages
+
+The `/instant-search` endpoint answers InstantSearch's searchForFacetValues with the same
+server-side search. Mark a facet container `data-searchable="true"` to give its refinementList a
+search box (see [InstantSearch](instantsearch.md)). Values come back as `facetHits` with InstantSearch's
+highlight markers. Relation facets are not labelled there yet: values are ids.
+
 ## Other adapters
 
 Only Elasticsearch implements `FacetValueSearchAdapterInterface` so far. With other adapters the

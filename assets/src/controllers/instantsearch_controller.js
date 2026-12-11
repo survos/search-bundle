@@ -80,9 +80,13 @@ export default class extends Controller {
             for (const node of this.facetTargets) {
                 // data-value-labels='{"true":"With images"}' names raw values (booleans, codes) for display.
                 const names = node.dataset.valueLabels ? JSON.parse(node.dataset.valueLabels) : null;
+                // data-searchable="true" adds a search box that asks the server (searchForFacetValues), so any
+                // value is findable, not only the showMoreLimit most frequent. For facets with many values.
+                const searchable = 'true' === node.dataset.searchable;
                 widgets.push(refinementList({
                     container: node, attribute: node.dataset.field, limit: 8, showMore: true, showMoreLimit: 100,
-                    sortBy: ['count:desc', 'name:asc'], cssClasses: css.refinementList,
+                    sortBy: ['isRefined', 'count:desc', 'name:asc'], cssClasses: css.refinementList,
+                    ...(searchable && { searchable: true, searchablePlaceholder: `Find ${(node.dataset.label || node.dataset.field).toLowerCase()}…` }),
                     ...(names && { transformItems: (items) => items.map((item) => ({ ...item, label: names[item.value] ?? item.label, highlighted: names[item.value] ?? item.highlighted })) }),
                 }));
             }
@@ -117,7 +121,7 @@ export default class extends Controller {
             currentRefinements: { label: 'd-none', list: 'list-unstyled d-flex flex-wrap gap-1 m-0', item: 'badge bg-blue-lt d-inline-flex align-items-center gap-1', category: 'd-inline-flex align-items-center gap-1', delete: 'btn-close ms-1' },
             clearRefinements: { button: 'btn btn-sm btn-outline-secondary', disabledButton: 'disabled' },
             sortBy: { select: 'form-select form-select-sm' },
-            refinementList: { list: 'list-unstyled survos-facet-list m-0', item: 'py-1', label: 'd-flex align-items-center gap-2 mb-0', checkbox: 'form-check-input m-0 flex-shrink-0', labelText: 'form-check-label text-truncate', count: 'badge bg-secondary-lt ms-auto', showMore: 'btn btn-link btn-sm p-0 mt-1' },
+            refinementList: { searchableRoot: 'mb-2', searchableInput: 'form-control form-control-sm', searchableSubmit: 'd-none', searchableReset: 'd-none', searchableLoadingIndicator: 'd-none', noResults: 'text-secondary small', list: 'list-unstyled survos-facet-list m-0', item: 'py-1', label: 'd-flex align-items-center gap-2 mb-0', checkbox: 'form-check-input m-0 flex-shrink-0', labelText: 'form-check-label text-truncate', count: 'badge bg-secondary-lt ms-auto', showMore: 'btn btn-link btn-sm p-0 mt-1' },
             rangeInput: { form: 'd-flex align-items-center gap-1', label: 'flex-fill m-0', input: 'form-control form-control-sm survos-range-input', submit: 'btn btn-sm btn-outline-secondary' },
         };
         const overrides = this.cssClassesValue || {};

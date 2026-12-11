@@ -8,6 +8,7 @@ use Survos\SearchBundle\Search\Filter\RangeFilter;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\Searcher;
+use Survos\SearchBundle\Search\SearchInterface;
 use Survos\SearchBundle\Search\SearchProvider;
 
 /** The deliberately small InstantSearch contract supported by the browser widgets. */
@@ -106,6 +107,12 @@ final readonly class InstantSearchGateway
                 }
                 $query->addActiveFilter(new RangeFilter($field, $range['min'] ?? null, $range['max'] ?? null));
             }
+            // InstantSearch's searchForFacetValues, sent through search() as {type: 'facet', facet, params}
+            // by a client that has no searchForFacetValues of its own (algoliasearch-helper 3.x).
+            if ('facet' === ($request['type'] ?? null)) {
+                $results[] = $this->facetHits($request, $params, $query, $search, $facets);
+                continue;
+            }
             $requestedFacets = $params['facets'] ?? $facets;
             // InstantSearch sends a single string for disjunctive facet requests.
             if (is_string($requestedFacets)) {
@@ -170,5 +177,67 @@ final readonly class InstantSearchGateway
         }
 
         return ['results' => $results];
+    }
+
+    /**
+     * Values of one facet matching the typed text, counted under the request's query and filters.
+     * Adapters with server-side value search ({@see \Survos\SearchBundle\Adapter\FacetValueSearchAdapterInterface})
+     * find any value; others filter the facet's returned distribution (its top `maxFacetValues`).
+     *
+     * @param array<string, mixed> $request
+     * @param array<string, mixed> $params
+     * @param list<string>         $facets
+     *
+     * @return array{facetHits: list<array{value: string, highlighted: string, count: int}>, exhaustiveFacetsCount: bool, processingTimeMS: int}
+     */
+    private function facetHits(array $request, array $params, Query $query, SearchInterface $search, array $facets): array
+    {
+        $facet = $request['facet'] ?? $params['facetName'] ?? null;
+        if (!is_string($facet) || !in_array($facet, $facets, true)) {
+            throw new \InvalidArgumentException('Unsupported facet.');
+        }
+        $text = $params['facetQuery'] ?? '';
+        if (!is_string($text) || mb_strlen($text) > 100) {
+            throw new \InvalidArgumentException('Facet query must be at most 100 characters.');
+        }
+        $max = $params['maxFacetHits'] ?? 10;
+        if (!is_int($max) || $max < 1 || $max > 100) {
+            throw new \InvalidArgumentException('Invalid maxFacetHits.');
+        }
+        $started = microtime(true);
+        $hits = [];
+        if ($this->searcher->supportsFacetValueSearch($search, $facet)) {
+            foreach ($this->searcher->searchFacetValues($query, $search, $facet, $text, $max) as $value) {
+                $hits[] = ['value' => $value->value, 'highlighted' => self::highlight($value->getLabel(), $text), 'count' => $value->count];
+            }
+        } else {
+            $query->removeActiveFilter(new TermFilter($facet));
+            $needle = mb_strtolower(trim($text));
+            foreach ($this->searcher->search($query->setActiveHitsPerPage(1), $search)->getFacetDistribution($facet)->getValues() as $value => $count) {
+                if ('' === $needle || str_contains(mb_strtolower((string) $value), $needle)) {
+                    $hits[] = ['value' => (string) $value, 'highlighted' => self::highlight((string) $value, $text), 'count' => (int) $count];
+                }
+                if (count($hits) >= $max) {
+                    break;
+                }
+            }
+        }
+
+        return ['facetHits' => $hits, 'exhaustiveFacetsCount' => true, 'processingTimeMS' => (int) round((microtime(true) - $started) * 1000)];
+    }
+
+    /** HTML-escaped value with the first match wrapped in InstantSearch's highlight markers. */
+    private static function highlight(string $value, string $text): string
+    {
+        $text = trim($text);
+        $position = '' === $text ? false : mb_stripos($value, $text);
+        if (false === $position) {
+            return htmlspecialchars($value, \ENT_QUOTES);
+        }
+        $length = mb_strlen($text);
+
+        return htmlspecialchars(mb_substr($value, 0, $position), \ENT_QUOTES)
+            .'__ais-highlight__'.htmlspecialchars(mb_substr($value, $position, $length), \ENT_QUOTES).'__/ais-highlight__'
+            .htmlspecialchars(mb_substr($value, $position + $length), \ENT_QUOTES);
     }
 }
