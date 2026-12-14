@@ -15,6 +15,7 @@ namespace Survos\SearchBundle\Search;
 
 use Survos\SearchBundle\Search\Filter\FilterInterface;
 use Survos\SearchBundle\Search\Filter\RangeFilter;
+use Survos\SearchBundle\Search\Filter\RangeValue;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 
 class Query
@@ -190,10 +191,9 @@ class Query
             }
 
             if (is_array($filter) && (array_key_exists('min', $filter) || array_key_exists('max', $filter))) {
-                $min = self::numericOrNull($filter['min'] ?? null);
-                $max = self::numericOrNull($filter['max'] ?? null);
-                if (null !== $min || null !== $max) {
-                    $result[] = new RangeFilter($property, $min, $max);
+                $range = RangeValue::parseRange($filter['min'] ?? null, $filter['max'] ?? null);
+                if (null !== $range && (null !== $range[0] || null !== $range[1])) {
+                    $result[] = new RangeFilter($property, ...$range);
                 }
 
                 continue;
@@ -222,21 +222,10 @@ class Query
             if ($filter instanceof TermFilter) {
                 $result[$property] = array_values($filter->getValues());
             } elseif ($filter instanceof RangeFilter) {
-                $result[$property] = ['min' => $filter->getMin(), 'max' => $filter->getMax()];
+                $result[$property] = ['min' => RangeValue::format($filter->getMin()), 'max' => RangeValue::format($filter->getMax())];
             }
         }
 
         return $result;
-    }
-
-    private static function numericOrNull(mixed $value): int|float|null
-    {
-        if (!is_numeric($value)) {
-            return null;
-        }
-
-        $number = $value + 0;
-
-        return is_int($number) || is_float($number) ? $number : null;
     }
 }

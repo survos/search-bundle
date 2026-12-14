@@ -406,4 +406,56 @@ final class DefaultUrlFormaterTest extends TestCase
         $this->assertSame(10.5, $rangeFilter->getMin());
         $this->assertSame(99.9, $rangeFilter->getMax());
     }
+
+    /**
+     * A date facet (Widget::Date, RangeInput) puts dates in the URL. Casting them to float turned
+     * computedAtMin=2026-12-01 into 2026, which PostgreSQL rejects as a timestamp.
+     */
+    public function testDateRangeParametersStayDates(): void
+    {
+        $router = $this->createStub(UrlGeneratorInterface::class);
+        $router->method('generate')->willReturnCallback(static fn ($route, $params): string => 'https://example.com/search?'.http_build_query($params));
+        $formatter = new DefaultUrlFormater($router);
+        $search = $this->createStub(SearchInterface::class);
+        $search->method('getFacets')->willReturn([new Facet('computedAt', 'Computed', RangeInput::class), new Facet('score', 'Score', RangeInput::class)]);
+        $search->method('getAvailableHitsPerPage')->willReturn([12]);
+
+        $query = new Query();
+        $formatter->applyFilters(new CurrentRequest('search', ['computedAtMin' => '2026-12-01', 'computedAtMax' => '2026-12-31', 'scoreMin' => '0.5']), $search, $query);
+
+        $filter = $query->getActiveFilter('computedAt');
+        self::assertInstanceOf(RangeFilter::class, $filter);
+        self::assertInstanceOf(\DateTimeImmutable::class, $filter->getMin());
+        self::assertSame('2026-12-01 00:00:00.000000', $filter->getMin()->format('Y-m-d H:i:s.u'));
+        // A day given as the upper bound includes that whole day.
+        self::assertSame('2026-12-31 23:59:59.999999', $filter->getMax()->format('Y-m-d H:i:s.u'));
+        self::assertSame(0.5, $query->getActiveFilter('score')->getMin(), 'numbers are still numbers');
+
+        $url = $formatter->generateUrl(new CurrentRequest('search', []), $search, $query);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
+        self::assertSame('2026-12-01', $params['computedAtMin']);
+        self::assertSame('2026-12-31', $params['computedAtMax']);
+
+        $timed = new Query();
+        $formatter->applyFilters(new CurrentRequest('search', ['computedAtMin' => '2026-12-01T08:30:00+00:00']), $search, $timed);
+        self::assertSame('2026-12-01T08:30:00+00:00', $timed->getActiveFilter('computedAt')->getMin()->format(\DateTimeInterface::ATOM));
+    }
+
+    public function testUnreadableOrInvertedDateRangesAreIgnored(): void
+    {
+        $formatter = new DefaultUrlFormater($this->createStub(UrlGeneratorInterface::class));
+        $search = $this->createStub(SearchInterface::class);
+        $search->method('getFacets')->willReturn([new Facet('computedAt', 'Computed', RangeInput::class)]);
+
+        foreach ([
+            ['computedAtMin' => 'yesterday-ish'],
+            ['computedAtMin' => '2026-13-45'],
+            ['computedAtMin' => '2026-12-31', 'computedAtMax' => '2026-12-01'],
+            ['computedAtMin' => '2026-12-01', 'computedAtMax' => '5'],
+        ] as $parameters) {
+            $query = new Query();
+            $formatter->applyFilters(new CurrentRequest('search', $parameters), $search, $query);
+            self::assertNull($query->getActiveFilter('computedAt'), json_encode($parameters));
+        }
+    }
 }

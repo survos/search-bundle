@@ -20,6 +20,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Survos\SearchBundle\Adapter\AdapterInterface;
 use Survos\SearchBundle\Search\Facet;
 use Survos\SearchBundle\Search\Filter\RangeFilter;
+use Survos\SearchBundle\Search\Filter\RangeValue;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\ResultSet\FacetStat;
@@ -232,6 +233,14 @@ readonly class DoctrineAdapter implements AdapterInterface
 
             $rs = $qb->getQuery()->getArrayResult()[0];
 
+            // A datetime column's min()/max() come back as strings: read them as dates, so a
+            // date facet (Widget::Date) gets its bounds. Any other string (text, decimal) has no
+            // usable range here.
+            foreach (['min', 'max'] as $bound) {
+                if (\is_string($rs[$bound]) && !is_numeric($rs[$bound])) {
+                    $rs[$bound] = RangeValue::parse($rs[$bound]) ?: $rs[$bound];
+                }
+            }
             if (\is_string($rs['min']) || \is_string($rs['max'])) {
                 continue;
             }

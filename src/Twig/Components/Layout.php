@@ -15,6 +15,7 @@ namespace Survos\SearchBundle\Twig\Components;
 
 use Survos\SearchBundle\Context\ContextProvider;
 use Survos\SearchBundle\Search\Filter\RangeFilter;
+use Survos\SearchBundle\Search\Filter\RangeValue;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\Searcher;
@@ -263,8 +264,14 @@ class Layout
     }
 
     #[LiveAction]
-    public function updateFacetRange(#[LiveArg] string $property, #[LiveArg] float|int|null $min, #[LiveArg] float|int|null $max): void
+    public function updateFacetRange(#[LiveArg] string $property, #[LiveArg] float|int|string|null $min, #[LiveArg] float|int|string|null $max): void
     {
+        // A date facet sends days ("2026-12-01"); numbers stay numbers.
+        $range = RangeValue::parseRange($min, $max);
+        if (null === $range) {
+            return;
+        }
+
         $filter = $this->query->getActiveFilter($property);
 
         if (!$filter instanceof RangeFilter) {
@@ -272,8 +279,8 @@ class Layout
             $this->query->addActiveFilter($filter);
         }
 
-        $filter->setMin($min);
-        $filter->setMax($max);
+        $filter->setMin($range[0]);
+        $filter->setMax($range[1]);
 
         if (!$filter->hasValues()) {
             $this->query->removeActiveFilter($filter);

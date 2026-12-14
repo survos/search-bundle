@@ -6,6 +6,7 @@ namespace Survos\SearchBundle\Tests\Adapter\Elasticsearch;
 
 use PHPUnit\Framework\TestCase;
 use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchQueryBuilder;
+use Survos\SearchBundle\Search\Filter\RangeFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\SearchInterface;
 
@@ -137,6 +138,22 @@ final class ElasticsearchQueryBuilderTest extends TestCase
         self::assertSame(150, $knn['num_candidates']);
         self::assertSame(0.6, $knn['similarity']);
         self::assertSame(150, $body['retriever']['rrf']['rank_window_size']);
+    }
+
+    public function testDateRangeFilterIsSentAsIsoDates(): void
+    {
+        $query = (new Query())->addActiveFilter(new RangeFilter(
+            'computedAt',
+            new \DateTimeImmutable('2026-12-01 00:00:00', new \DateTimeZone('UTC')),
+            new \DateTimeImmutable('2026-12-31 23:59:59.999999', new \DateTimeZone('UTC')),
+        ));
+
+        $body = (new ElasticsearchQueryBuilder())->build($query, $this->search(['facetFields' => ['computedAt' => 'computedAt']]));
+
+        self::assertContains(
+            ['range' => ['computedAt' => ['gte' => '2026-12-01T00:00:00.000+00:00', 'lte' => '2026-12-31T23:59:59.999+00:00']]],
+            $body['post_filter']['bool']['filter'],
+        );
     }
 
     private function search(array $overrides): SearchInterface

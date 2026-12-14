@@ -366,7 +366,12 @@ final readonly class ElasticsearchQueryBuilder
             }
             if ($filter instanceof RangeFilter) {
                 $range = array_filter(
-                    ['gte' => $filter->getMin(), 'lte' => $filter->getMax()],
+                    // A date facet's bounds go as ISO 8601 with milliseconds, which the default
+                    // date format (strict_date_optional_time||epoch_millis) reads.
+                    array_map(
+                        static fn (mixed $bound): mixed => $bound instanceof \DateTimeInterface ? $bound->format('Y-m-d\\TH:i:s.vP') : $bound,
+                        ['gte' => $filter->getMin(), 'lte' => $filter->getMax()],
+                    ),
                     static fn (mixed $value): bool => null !== $value,
                 );
                 if ([] !== $range) {

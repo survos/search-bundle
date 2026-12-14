@@ -26,6 +26,7 @@ class FooSearch extends AbstractSearch
             ->addFacet('o.type', 'Type')
             ->addFacet('o.brand', 'Brand')
             ->addFacet('o.price', 'Price', RangeInput::class)
+            ->addFacet('o.createdAt', 'Created', RangeInput::class)
             ->addFacet('bar.name', 'Name')
             ->addFacet('bar.parent.name', 'Parent name')
             ->addAvailableSort('o.price:asc', 'Price ↑')

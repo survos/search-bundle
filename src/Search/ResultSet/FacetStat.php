@@ -17,10 +17,10 @@ readonly class FacetStat
 {
     public function __construct(
         private string $property,
-        private int|float $min,
-        private int|float $max,
-        private int|float|null $userMin = null,
-        private int|float|null $userMax = null,
+        private int|float|\DateTimeImmutable $min,
+        private int|float|\DateTimeImmutable $max,
+        private int|float|\DateTimeImmutable|null $userMin = null,
+        private int|float|\DateTimeImmutable|null $userMax = null,
     ) {
     }
 
@@ -29,22 +29,22 @@ readonly class FacetStat
         return $this->property;
     }
 
-    public function getMin(): float|int
+    public function getMin(): float|int|\DateTimeImmutable
     {
         return $this->min;
     }
 
-    public function getMax(): float|int
+    public function getMax(): float|int|\DateTimeImmutable
     {
         return $this->max;
     }
 
-    public function getUserMin(): float|int|null
+    public function getUserMin(): float|int|\DateTimeImmutable|null
     {
         return $this->userMin;
     }
 
-    public function getUserMax(): float|int|null
+    public function getUserMax(): float|int|\DateTimeImmutable|null
     {
         return $this->userMax;
     }

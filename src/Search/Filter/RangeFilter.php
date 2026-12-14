@@ -17,30 +17,30 @@ class RangeFilter extends AbstractFilter
 {
     public function __construct(
         string $property,
-        private int|float|null $min = null,
-        private int|float|null $max = null,
+        private int|float|\DateTimeImmutable|null $min = null,
+        private int|float|\DateTimeImmutable|null $max = null,
     ) {
         parent::__construct($property);
     }
 
-    public function getMin(): int|float|null
+    public function getMin(): int|float|\DateTimeImmutable|null
     {
         return $this->min;
     }
 
-    public function setMin(int|float|null $min): static
+    public function setMin(int|float|\DateTimeImmutable|null $min): static
     {
         $this->min = $min;
 
         return $this;
     }
 
-    public function getMax(): int|float|null
+    public function getMax(): int|float|\DateTimeImmutable|null
     {
         return $this->max;
     }
 
-    public function setMax(int|float|null $max): static
+    public function setMax(int|float|\DateTimeImmutable|null $max): static
     {
         $this->max = $max;
 

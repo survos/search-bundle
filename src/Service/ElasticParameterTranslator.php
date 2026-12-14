@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Survos\SearchBundle\Service;
 
 use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\Mapping\ClassMetadata;
 use Survos\SearchBundle\Adapter\AdapterInterface;
 use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchAdapter;
 use Survos\SearchBundle\Search\SearchInterface;
@@ -85,13 +86,7 @@ final readonly class ElasticParameterTranslator implements ParameterTranslatorIn
             $includedFields[] = $field;
             $parameters['mappings'][$field] = $isText
                 ? ['type' => 'text', 'fields' => ['keyword' => ['type' => 'keyword', 'ignore_above' => 512]]]
-                : ['type' => match ($type) {
-                    'integer', 'smallint', 'bigint' => 'long',
-                    'float', 'decimal' => 'double',
-                    'boolean' => 'boolean',
-                    'date', 'date_immutable', 'datetime', 'datetime_immutable', 'datetimetz', 'datetimetz_immutable' => 'date',
-                    default => 'keyword',
-                }];
+                : ['type' => $this->elasticType((string) $type)];
 
             if (array_key_exists($field, $facetColumns)) {
                 $parameters['facetFields'][$field] = $isText ? $field.'.keyword' : $field;
@@ -99,6 +94,24 @@ final readonly class ElasticParameterTranslator implements ParameterTranslatorIn
             if (array_key_exists($field, $sortColumns)) {
                 $parameters['sortFields'][$field] = $isText ? $field.'.keyword' : $field;
             }
+        }
+
+        // A facet through relations (FILTERABLE_FIELDS such as team.organization.name) has no
+        // column on this entity: the Doctrine adapter joins it, Elasticsearch needs it indexed as
+        // a field of its own. elastic-bundle reads the dotted path off the entity when indexing;
+        // a to-many hop yields an array, which a keyword field buckets element by element.
+        foreach (array_keys($facetColumns) as $path) {
+            $path = (string) $path;
+            if (!str_contains($path, '.') || isset($parameters['mappings'][$path])) {
+                continue;
+            }
+            $type = $this->relationLeafType($metadata, $path);
+            if (null === $type) {
+                continue;
+            }
+            $includedFields[] = $path;
+            $parameters['mappings'][$path] = ['type' => $this->elasticType($type)];
+            $parameters['facetFields'][$path] = $path;
         }
 
         if ([] === $parameters['searchFields']) {
@@ -114,6 +127,51 @@ final readonly class ElasticParameterTranslator implements ParameterTranslatorIn
         }
 
         $search->setAdapterParameters($parameters);
+    }
+
+    private function elasticType(string $doctrineType): string
+    {
+        return match ($doctrineType) {
+            'integer', 'smallint', 'bigint' => 'long',
+            'float', 'decimal' => 'double',
+            'boolean' => 'boolean',
+            'date', 'date_immutable', 'datetime', 'datetime_immutable', 'datetimetz', 'datetimetz_immutable' => 'date',
+            default => 'keyword',
+        };
+    }
+
+    /**
+     * The Doctrine type at the end of an association path, or null when the path does not
+     * resolve to a scalar field (a typo, or a path ending on an association). A path that names
+     * a related entity's identifier through its association ("bar.id") resolves too.
+     */
+    private function relationLeafType(ClassMetadata $metadata, string $path): ?string
+    {
+        $segments = explode('.', $path);
+        $field = array_pop($segments);
+        if ([] === $segments) {
+            return null;
+        }
+
+        foreach ($segments as $association) {
+            if (!$metadata->hasAssociation($association)) {
+                return null;
+            }
+            $target = $metadata->getAssociationTargetClass($association);
+            $manager = $this->managerRegistry?->getManagerForClass($target);
+            if (null === $manager) {
+                return null;
+            }
+            $metadata = $manager->getClassMetadata($target);
+        }
+
+        if (!$metadata->hasField($field)) {
+            return null;
+        }
+        $type = $metadata->getTypeOfField($field);
+
+        // Text is matched as a whole value here: a relation facet filters on exact terms.
+        return in_array($type, ['json', 'jsonb', 'array', 'simple_array'], true) ? null : (string) $type;
     }
 
     /**

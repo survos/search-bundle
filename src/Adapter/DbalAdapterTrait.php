@@ -7,6 +7,7 @@ namespace Survos\SearchBundle\Adapter;
 use Doctrine\DBAL\Connection;
 use Survos\SearchBundle\Search\Filter\FilterInterface;
 use Survos\SearchBundle\Search\Filter\RangeFilter;
+use Survos\SearchBundle\Search\Filter\RangeValue;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\SearchInterface;
@@ -39,7 +40,7 @@ trait DbalAdapterTrait
         foreach ($query->getActiveFilters() as $property => $filter) {
             $filters[$property] = match (true) {
                 $filter instanceof TermFilter => ['term', array_values($filter->getValues())],
-                $filter instanceof RangeFilter => ['range', $filter->getMin(), $filter->getMax()],
+                $filter instanceof RangeFilter => ['range', RangeValue::format($filter->getMin()), RangeValue::format($filter->getMax())],
                 default => ['other'],
             };
         }
@@ -134,16 +135,20 @@ trait DbalAdapterTrait
         // has integer/real storage class, while the bound min/max arrive as strings (slider/URL).
         // SQLite orders integer < text across storage classes, so `year >= '1965'` is always false
         // → zero results. CAST both sides to REAL so the comparison is numeric (also correct on Postgres).
-        if ($filter instanceof RangeFilter && null !== $filter->getMin()) {
-            $name = $this->parameterName($filter->getProperty().'_min');
-            $where[] = sprintf('CAST(%s AS REAL) >= CAST(:%s AS REAL)', $column, $name);
-            $params[$name] = $filter->getMin();
-        }
-
-        if ($filter instanceof RangeFilter && null !== $filter->getMax()) {
-            $name = $this->parameterName($filter->getProperty().'_max');
-            $where[] = sprintf('CAST(%s AS REAL) <= CAST(:%s AS REAL)', $column, $name);
-            $params[$name] = $filter->getMax();
+        // Date bounds (a date facet) compare as ISO text, which orders like the dates themselves.
+        foreach (['min' => '>=', 'max' => '<='] as $bound => $operator) {
+            $value = $filter instanceof RangeFilter ? ('min' === $bound ? $filter->getMin() : $filter->getMax()) : null;
+            if (null === $value) {
+                continue;
+            }
+            $name = $this->parameterName($filter->getProperty().'_'.$bound);
+            if ($value instanceof \DateTimeInterface) {
+                $where[] = sprintf('%s %s :%s', $column, $operator, $name);
+                $params[$name] = $value->format('Y-m-d H:i:s');
+            } else {
+                $where[] = sprintf('CAST(%s AS REAL) %s CAST(:%s AS REAL)', $column, $operator, $name);
+                $params[$name] = $value;
+            }
         }
     }
 

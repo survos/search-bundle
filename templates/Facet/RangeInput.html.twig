@@ -52,13 +52,19 @@
         data-ux-search-facet-panel
         {% if this.collapsible and this.collapsed %}hidden{% endif %}
     >
+        {# A date facet (Widget::Date) has date bounds: pick days, send them as Y-m-d. #}
+        {% set _isDate = facetStat.min is not null and facetStat.min.timestamp is defined %}
+        {% set _lo = _isDate ? facetStat.min|date('Y-m-d') : facetStat.min %}
+        {% set _hi = _isDate ? facetStat.max|date('Y-m-d') : facetStat.max %}
+        {% set _userLo = _isDate and facetStat.userMin is not null ? facetStat.userMin|date('Y-m-d') : facetStat.userMin %}
+        {% set _userHi = _isDate and facetStat.userMax is not null ? facetStat.userMax|date('Y-m-d') : facetStat.userMax %}
         {% block form %}
             <form
                 class="ux-search-range-input__form d-flex flex-column gap-2"
                 {{ stimulus_action(_sc, 'updateFacetRange:prevent', 'submit', {
                     property: property,
-                    rangeMin: facetStat.min,
-                    rangeMax: facetStat.max
+                    rangeMin: _lo,
+                    rangeMax: _hi
                 }) }}
             >
                 <div class="ux-search-range-input__box">
@@ -71,14 +77,14 @@
 
                     <input
                         class="ux-search-range-input__input ux-search-input form-control"
-                        type="number"
-                        min="{{ facetStat.min }}"
-                        max="{{ facetStat.max }}"
+                        type="{{ _isDate ? 'date' : 'number' }}"
+                        min="{{ _lo }}"
+                        max="{{ _hi }}"
                         id="{{ property }}-min"
                         name="{{ property }}-min"
-                        placeholder="{{ facetStat.min }}"
-                        value="{{ facetStat.userMin }}"
-                        step="any"
+                        placeholder="{{ _lo }}"
+                        value="{{ _userLo }}"
+                        {% if not _isDate %}step="any"{% endif %}
                     >
                 </div>
 
@@ -92,14 +98,14 @@
 
                     <input
                         class="ux-search-range-input__input ux-search-input form-control"
-                        type="number"
-                        min="{{ facetStat.min }}"
-                        max="{{ facetStat.max }}"
+                        type="{{ _isDate ? 'date' : 'number' }}"
+                        min="{{ _lo }}"
+                        max="{{ _hi }}"
                         id="{{ property }}-max"
                         name="{{ property }}-max"
-                        placeholder="{{ facetStat.max }}"
-                        value="{{ facetStat.userMax }}"
-                        step="any"
+                        placeholder="{{ _hi }}"
+                        value="{{ _userHi }}"
+                        {% if not _isDate %}step="any"{% endif %}
                     >
                 </div>
 

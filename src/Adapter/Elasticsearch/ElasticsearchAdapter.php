@@ -232,10 +232,15 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
 
             $rawStats = $response['aggregations'][$property]['stats'] ?? $response['aggregations'][$property.'__stats'] ?? null;
             if (is_array($rawStats)) {
+                // On a date field the stats come back as epoch milliseconds.
+                $isDate = 'date' === ($search->getResolvedAdapterParameter('mappings')[$property]['type'] ?? null) && null !== $rawStats['min'];
+                $bound = static fn (mixed $value): float|\DateTimeImmutable => $isDate
+                    ? (\DateTimeImmutable::createFromFormat('U.u', sprintf('%.3F', (float) $value / 1000)) ?: (float) $value)
+                    : (float) $value;
                 $stats[] = new FacetStat(
                     $property,
-                    (float) $rawStats['min'],
-                    (float) $rawStats['max'],
+                    $bound($rawStats['min']),
+                    $bound($rawStats['max']),
                     $filter instanceof RangeFilter ? $filter->getMin() : null,
                     $filter instanceof RangeFilter ? $filter->getMax() : null,
                 );

@@ -119,6 +119,62 @@ final class ElasticsearchLiveTest extends TestCase
         self::assertSame(2, $tabHybrid->getTotalResults());
     }
 
+    /**
+     * A relation path (team.organization.name) indexed under its dotted name is a facet and a
+     * filter like any other; a date facet filters and reports its bounds as dates.
+     */
+    public function testRelationPathFacetAndDateRangeAgainstElasticsearch(): void
+    {
+        $url = getenv('ELASTICSEARCH_URL');
+        if (!is_string($url) || '' === $url) {
+            self::markTestSkipped('Set ELASTICSEARCH_URL to run the live Elasticsearch test.');
+        }
+
+        $this->client = new ElasticsearchClient(ClientBuilder::create()->setHosts([$url])->build());
+        $adapter = new ElasticsearchAdapter($this->client, new ElasticsearchQueryBuilder());
+        $mappings = [
+            'reason' => ['type' => 'text'],
+            'team.organization.name' => ['type' => 'keyword'],
+            'computedAt' => ['type' => 'date'],
+        ];
+        $this->client->createIndex(self::INDEX, ['dynamic' => 'strict', 'properties' => $mappings]);
+        $body = [];
+        foreach ([
+            ['a', 'ACLU', '2026-11-30T23:00:00+00:00'],
+            ['b', 'ACLU', '2026-12-05T08:00:00+00:00'],
+            ['c', 'NRA', '2026-12-20T08:00:00+00:00'],
+            ['d', 'NRA', '2027-01-02T08:00:00+00:00'],
+        ] as [$id, $organization, $computedAt]) {
+            $body[] = ['index' => ['_index' => self::INDEX, '_id' => $id]];
+            $body[] = ['reason' => 'match '.$id, 'team.organization.name' => $organization, 'computedAt' => $computedAt];
+        }
+        self::assertFalse($this->client->bulk($body)['errors']);
+        $this->client->refresh(self::INDEX);
+
+        $search = $this->search('lexical');
+        $search->addFacet('team.organization.name', 'Organization');
+        $search->addFacet('computedAt', 'Computed', \Survos\SearchBundle\Twig\Components\Facet\RangeInput::class);
+        $parameters = $search->getResolvedAdapterParameters();
+        $parameters['searchFields'] = ['reason'];
+        $parameters['sourceFields'] = array_keys($mappings);
+        $parameters['mappings'] = $mappings;
+        $parameters['facetFields'] = ['team.organization.name' => 'team.organization.name', 'computedAt' => 'computedAt'];
+        $search->setResolvedAdapterParameters($parameters);
+
+        $utc = new \DateTimeZone('UTC');
+        $query = (new Query())
+            ->addActiveFilter(new \Survos\SearchBundle\Search\Filter\TermFilter('team.organization.name', ['ACLU']))
+            ->addActiveFilter(new \Survos\SearchBundle\Search\Filter\RangeFilter('computedAt', new \DateTimeImmutable('2026-12-01', $utc), new \DateTimeImmutable('2026-12-31 23:59:59.999999', $utc)));
+        $result = $adapter->search($query, $search);
+
+        self::assertSame(1, $result->getTotalResults());
+        self::assertSame('ACLU', $result->getHits()[0]->getData()['team.organization.name']);
+        self::assertSame(['ACLU' => 1, 'NRA' => 1], $result->getFacetDistribution('team.organization.name')->getValues());
+        $stat = $result->getFacetStat('computedAt');
+        self::assertInstanceOf(\DateTimeImmutable::class, $stat->getMin());
+        self::assertSame('2026-11-30T23:00:00+00:00', $stat->getMin()->format(\DateTimeInterface::ATOM));
+    }
+
     private function search(string $mode): AbstractSearch
     {
         if (!$this->client instanceof ElasticsearchClient) {

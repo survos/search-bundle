@@ -65,7 +65,10 @@ class controller extends Controller {
     async updateFacetRange(event) {
         const { property, rangeMin, rangeMax } = event.params;
         const form = event.currentTarget;
-        const { min, max } = this.getRangeValues(form, property, parseFloat(rangeMin), parseFloat(rangeMax));
+        const isDate = form.querySelector(`[name="${property}-min"]`)?.type === 'date';
+        const { min, max } = isDate
+            ? this.getDateRangeValues(form, property)
+            : this.getRangeValues(form, property, parseFloat(rangeMin), parseFloat(rangeMax));
         await this.component.action('updateFacetRange', { property, min, max });
     }
     toggleFacetCollapse(event) {
@@ -93,6 +96,12 @@ class controller extends Controller {
                 ? facet.dataset.uxSearchFacetExpandLabel ?? ''
                 : facet.dataset.uxSearchFacetCollapseLabel ?? '';
         }
+    }
+    // A date facet sends its days as typed (Y-m-d); the server reads them as dates.
+    getDateRangeValues(form, property) {
+        const data = new FormData(form);
+        const value = (suffix) => data.get(`${property}-${suffix}`) || null;
+        return { min: value('min'), max: value('max') };
     }
     getRangeValues(form, property, rangeMin, rangeMax) {
         const data = new FormData(form);

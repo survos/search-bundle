@@ -158,4 +158,24 @@ class DoctrineAdapterTest extends AbstractDoctrineTestCase
             'B' => 1,
         ], $resultSet->getFacetDistribution('custom.type')->getValues());
     }
+
+    /** Dates reach the database as dates, and a date facet gets date stats instead of none. */
+    public function testDateRangeFilter(): void
+    {
+        $foos = [];
+        foreach (['2026-11-30 23:00', '2026-12-01 08:00', '2026-12-31 22:00', '2027-01-01 00:00'] as $i => $when) {
+            $foos[$i] = new Foo('A', '1', 10);
+            $foos[$i]->createdAt = new \DateTimeImmutable($when);
+        }
+        $this->createDatabase($foos);
+
+        $this->query->addActiveFilter(new RangeFilter('o.createdAt', new \DateTimeImmutable('2026-12-01'), new \DateTimeImmutable('2026-12-31 23:59:59.999999')));
+        $resultSet = $this->adapter->search($this->query, $this->search);
+
+        $this->assertEquals(2, $resultSet->getTotalResults());
+        $stat = $resultSet->getFacetStat('o.createdAt');
+        $this->assertEquals(new \DateTimeImmutable('2026-11-30 23:00'), $stat->getMin());
+        $this->assertEquals(new \DateTimeImmutable('2027-01-01 00:00'), $stat->getMax());
+        $this->assertEquals(new \DateTimeImmutable('2026-12-01'), $stat->getUserMin());
+    }
 }

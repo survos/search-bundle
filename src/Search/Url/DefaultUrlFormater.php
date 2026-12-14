@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Survos\SearchBundle\Search\Url;
 
 use Survos\SearchBundle\Search\Filter\RangeFilter;
+use Survos\SearchBundle\Search\Filter\RangeValue;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\SearchInterface;
@@ -67,8 +68,8 @@ class DefaultUrlFormater implements UrlFormaterInterface
             }
 
             if ($filter instanceof RangeFilter) {
-                $params[$propertyForUrl.'Min'] = $filter->getMin();
-                $params[$propertyForUrl.'Max'] = $filter->getMax();
+                $params[$propertyForUrl.'Min'] = RangeValue::format($filter->getMin());
+                $params[$propertyForUrl.'Max'] = RangeValue::format($filter->getMax());
             }
         }
 
@@ -127,14 +128,12 @@ class DefaultUrlFormater implements UrlFormaterInterface
             $minValue = $currentRequest->parameters[$propertyInUrl.'Min'] ?? null;
             $maxValue = $currentRequest->parameters[$propertyInUrl.'Max'] ?? null;
             if ($minValue || $maxValue) {
-                $min = null !== $minValue ? (float) $minValue : null;
-                $max = null !== $maxValue ? (float) $maxValue : null;
-
-                if (
-                    (null === $min || is_finite($min)) && (null === $max || is_finite($max))
-                    && (null === $min || null === $max || $min <= $max)
-                ) {
-                    $query->addActiveFilter(new RangeFilter($property, $min, $max));
+                // Numbers or dates (a date facet's bounds), never a date cast to a number.
+                $range = RangeValue::parseRange($minValue, $maxValue);
+                if (null !== $range && (null !== $range[0] || null !== $range[1])) {
+                    // URL numbers have always been floats.
+                    $range = array_map(static fn (mixed $bound): mixed => is_int($bound) ? (float) $bound : $bound, $range);
+                    $query->addActiveFilter(new RangeFilter($property, ...$range));
                 }
             }
         }

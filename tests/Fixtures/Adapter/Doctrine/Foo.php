@@ -26,6 +26,9 @@ class Foo
     #[ORM\Column(type: 'json')]
     public array $metadata = [];
 
+    #[ORM\Column(nullable: true)]
+    public ?\DateTimeImmutable $createdAt = null;
+
     public function __construct(
         #[ORM\Column] public ?string $type = null,
         #[ORM\Column] public ?string $brand = null,

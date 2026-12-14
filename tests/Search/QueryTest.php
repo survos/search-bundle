@@ -43,4 +43,17 @@ class QueryTest extends TestCase
         $this->assertTrue($this->query->hasActiveFilter('color'));
         $this->assertSame($colorFilter, $this->query->getActiveFilter('color'));
     }
+
+    /** The plain-array form (live component, instant-search gateway) keeps dates as dates too. */
+    public function testDateRangesSurviveTheArrayForm(): void
+    {
+        [$filter] = Query::filtersFromArray(['computedAt' => ['min' => '2026-12-01', 'max' => '2026-12-31']]);
+
+        self::assertInstanceOf(\Survos\SearchBundle\Search\Filter\RangeFilter::class, $filter);
+        self::assertSame('2026-12-01 00:00:00', $filter->getMin()->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-31 23:59:59', $filter->getMax()->format('Y-m-d H:i:s'));
+
+        $query = (new Query())->addActiveFilter($filter);
+        self::assertSame(['computedAt' => ['min' => '2026-12-01', 'max' => '2026-12-31']], $query->filtersToArray());
+    }
 }
