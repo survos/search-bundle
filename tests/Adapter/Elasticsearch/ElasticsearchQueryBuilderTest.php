@@ -29,6 +29,19 @@ final class ElasticsearchQueryBuilderTest extends TestCase
         self::assertArrayNotHasKey('retriever', $body);
     }
 
+    /** A field kept out of _source has no text to highlight from, so it is matched but not highlighted. */
+    public function testSourceExcludedFieldsAreSearchedButNotHighlighted(): void
+    {
+        $body = (new ElasticsearchQueryBuilder())->build((new Query())->setQueryString('budget'), $this->search([
+            'searchFields' => ['title^4', 'fullText'],
+            'sourceExcludes' => ['fullText'],
+            'highlight' => true,
+        ]));
+
+        self::assertSame(['title'], array_keys($body['highlight']['fields']));
+        self::assertSame(['title^4', 'fullText'], $body['query']['bool']['must'][0]['dis_max']['queries'][0]['multi_match']['fields']);
+    }
+
     public function testFuzzyClauseKeepsTheFirstLetterAndShortWordsExact(): void
     {
         $body = (new ElasticsearchQueryBuilder())->build((new Query())->setQueryString('geo'), $this->search([]));

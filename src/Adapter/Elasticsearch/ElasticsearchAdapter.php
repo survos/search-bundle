@@ -47,6 +47,10 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
             'rankBoosts' => [],
             'searchFields' => [],
             'sourceFields' => [],
+            // Fields indexed for matching but never stored in _source (e.g. a bill's full text):
+            // written into the mapping as _source.excludes when elastic-bundle creates the index.
+            // They are searchable but never returned or highlighted; changing the list needs a rebuild.
+            'sourceExcludes' => [],
             'facetFields' => [],
             'sortFields' => [],
             'mappings' => [],
@@ -91,6 +95,7 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
         $resolver->setAllowedTypes('rankBoosts', 'array');
         $resolver->setAllowedTypes('searchFields', 'string[]');
         $resolver->setAllowedTypes('sourceFields', 'string[]');
+        $resolver->setAllowedTypes('sourceExcludes', 'string[]');
         $resolver->setAllowedTypes('facetFields', 'array');
         $resolver->setAllowedTypes('sortFields', 'array');
         $resolver->setAllowedTypes('mappings', 'array');

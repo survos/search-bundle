@@ -1,5 +1,28 @@
 # Large facets and relation facets
 
+## Choosing: plain facet, large facet, or relation?
+
+Decide per facet, from what a value *is*:
+
+| The value is… | Examples | Declare | Index |
+|---|---|---|---|
+| Its own label, few distinct values (under ~100) | state, chamber, type, year, PHP version | `addFacet()` | keyword |
+| Its own label, many distinct values | vendor, tag, subject, city, publisher name | `addFacet()`. The search box finds any value server-side automatically (ES) | keyword (or `.keyword` of a text field), no extra mapping |
+| An entity with an identity of its own | sponsor or legislator, author, artist, organization, person | `addRelationFacet()` | the document stores **ids** (keyword array); a separate index holds one doc per entity |
+
+Make it a **relation** when any of these hold:
+- Two entities can share a name ("John Smith"), or one entity appears under several names ("Tim Kaine" / "Timothy Kaine"). Filtering by name would merge or split them.
+- The value needs more than its name to show: party, jurisdiction, dates, an image.
+- The entity has its own page, its own search, or its own data that changes apart from the documents (a renamed author must not need a reindex of every book).
+
+Otherwise use a plain facet, even with thousands of values. Do **not**:
+- raise `limit` or `maxFacetValues` so a value becomes findable. The search box already asks the server;
+- store `"name|id"` strings, or denormalized names as the facet value of something that has an id;
+- build a relation index for values that are just strings (vendor slugs, tags).
+
+Only the Elasticsearch adapter supports server-side value search and relation facets. Other
+adapters' search boxes filter the values they returned.
+
 A facet list carries only the top values for the current query: `maxFacetValues` (default 100)
 from the engine, of which `limit` (default 10) show before "Show more". That is fine for
 "Chamber" and wrong for "Sponsor" (tens of thousands of people) or "Vendor" (thousands of

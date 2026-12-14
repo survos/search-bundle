@@ -182,6 +182,25 @@ or branch-rank details. Consult [Elastic's script-score documentation](https://w
 for exact cutoff semantics and engine restrictions. No natural-language extraction of
 structured facet values is performed; users select facets explicitly.
 
+## Searchable but not stored: `sourceExcludes`
+
+A field that only needs to match, such as a document's full text, can stay out of `_source`:
+
+```php
+$this->setAdapterParameters([
+    'mappings' => ['title' => ['type' => 'text'], 'fullText' => ['type' => 'text']],
+    'searchFields' => ['title^4', 'fullText'],
+    'sourceExcludes' => ['fullText'],
+]);
+```
+
+`elastic:index:create` and `elastic:index:rebuild` write it into the mapping as
+`_source: {excludes: [...]}`. The field is still indexed and searchable, but it is never stored,
+returned in hits or highlighted, so snippets have to come from elsewhere. The index report (elastic-bundle admin)
+compares the declared list with the live one, and an excluded field is not reported as drift.
+`_source` excludes are fixed when the index is created: changing the list needs a rebuild. Keep the
+field in the document you index; leaving it out of the document would leave nothing to match.
+
 ## Large facets and relations
 
 Facets with more values than one list holds (vendors, sponsors, authors) get a server-side search

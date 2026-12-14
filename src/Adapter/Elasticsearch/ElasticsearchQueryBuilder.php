@@ -37,7 +37,11 @@ final readonly class ElasticsearchQueryBuilder
 
         if ($search->getResolvedAdapterParameter('highlight')) {
             // searchFields may carry query-time boosts (title^3); highlight wants bare field names.
-            $highlightFields = array_values(array_unique(array_map(static fn (string $field): string => explode('^', $field, 2)[0], $search->getResolvedAdapterParameter('searchFields'))));
+            // Fields kept out of _source have no text to highlight from.
+            $highlightFields = array_values(array_diff(
+                array_unique(array_map(static fn (string $field): string => explode('^', $field, 2)[0], $search->getResolvedAdapterParameter('searchFields'))),
+                $search->getResolvedAdapterParameter('sourceExcludes') ?? [],
+            ));
             $body['highlight'] = ['encoder' => 'html', 'pre_tags' => ['<mark>'], 'post_tags' => ['</mark>'], 'fields' => array_fill_keys($highlightFields, ['number_of_fragments' => 0])];
         }
 

@@ -177,9 +177,6 @@ per-retriever RRF rank details.
 
 ## Semantic search: consumer contract
 
-For facets with thousands of values (server-side facet search) and facets over ids of another
-entity (`addRelationFacet()`), see [large and relation facets](docs/large-and-relation-facets.md).
-
 Use the [Elasticsearch integration guide](docs/elasticsearch.md) for mapping, provider,
 indexing, and UI examples; see [database adapters](docs/adapters.md#backend-independent-smart-search)
 for PostgreSQL/pgvector and DuckDB configuration. This documents current source behavior;
@@ -331,6 +328,18 @@ DQL for that field, or `null` to retain ordinary `LIKE` matching. It applies to
 hits, totals and facet counts before pagination. Empty execution queries skip the
 hook, allowing semantic adapters to apply their own candidate predicates.
 BabelBundle installs its locale-aware implementation automatically when present.
+
+## Facets: plain, large, or relation?
+
+- **Plain** (`addFacet()`): the value is its own label (state, type, year, vendor, tag). With
+  Elasticsearch this holds for thousands of values too: the facet's search box finds any value
+  server-side, and selected values always show. Don't raise `limit`/`maxFacetValues` to make one findable.
+- **Relation** (`addRelationFacet()`): the value is an entity with an identity of its own (author,
+  sponsor, artist, organization). Documents store its ids, and a separate index holds names,
+  display fields and the autocomplete. Choose it when names collide or vary, when the value needs
+  more than a name to show, or when the entity lives apart from the documents. Elasticsearch only.
+
+The decision guide and details are in [large and relation facets](docs/large-and-relation-facets.md).
 
 ## Facet value labels
 

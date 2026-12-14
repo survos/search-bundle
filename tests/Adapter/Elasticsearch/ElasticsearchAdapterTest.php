@@ -98,7 +98,7 @@ final class ElasticsearchAdapterTest extends TestCase
         $search = $this->createStub(SearchInterface::class);
         $search->method('getIndexName')->willReturn('packages');
         $search->method('getResolvedAdapterParameter')
-            ->willReturnCallback(static fn (string $name): mixed => $parameters[$name]);
+            ->willReturnCallback(static fn (string $name): mixed => $parameters[$name] ?? null);
         $search->method('getFacets')->willReturn([]);
 
         return $search;
