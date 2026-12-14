@@ -23,6 +23,10 @@ class Bar
     #[ORM\Column]
     public ?int $id = null;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true)]
+    public ?Bar $parent = null;
+
     public function __construct(
         #[ORM\Column] public ?string $name = null,
     ) {

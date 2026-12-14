@@ -143,6 +143,17 @@ class QueryBuilderHelperTest extends AbstractDoctrineTestCase
         $this->assertEquals('SELECT bar.name as value, count(DISTINCT o.id) AS total FROM Survos\SearchBundle\Tests\Fixtures\Adapter\Doctrine\Foo o LEFT JOIN o.bar bar GROUP BY bar.name ORDER BY total DESC', $dql);
     }
 
+    public function testFacetAndFilterFollowAChainOfAssociations(): void
+    {
+        $this->query->addActiveFilter(new TermFilter('bar.parent.name', ['A']));
+
+        $facet = $this->helper->getFacetTermQuery($this->search->getFacet('bar.parent.name'))->getQuery()->getDQL();
+        $total = $this->helper->getTotalResultsQuery()->getQuery()->getDQL();
+
+        $this->assertEquals('SELECT bar_parent.name as value, count(DISTINCT o.id) AS total FROM Survos\SearchBundle\Tests\Fixtures\Adapter\Doctrine\Foo o LEFT JOIN o.bar bar LEFT JOIN bar.parent bar_parent GROUP BY bar_parent.name ORDER BY total DESC', $facet);
+        $this->assertEquals('SELECT count(DISTINCT o.id) AS total FROM Survos\SearchBundle\Tests\Fixtures\Adapter\Doctrine\Foo o LEFT JOIN o.bar bar LEFT JOIN bar.parent bar_parent WHERE bar_parent.name in (:bar_parent_name_terms)', $total);
+    }
+
     public function testResultsQueryIgnoresInvalidSort(): void
     {
         $this->query->setActiveSort('o.id; DROP TABLE users--:asc');

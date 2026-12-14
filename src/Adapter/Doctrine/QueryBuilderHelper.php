@@ -65,8 +65,7 @@ readonly class QueryBuilderHelper
     {
         $qb = $this->createBaseQueryBuilder();
 
-        [$alias, $property] = $this->extractAliasAndProperty($facet->getProperty());
-        $this->updateQueryBuilderAssociations($qb, $alias);
+        [$alias, $property] = $this->joinPath($qb, $facet->getProperty());
 
         $qb
             ->select(\sprintf('%s.%s as value, %s AS total', $alias, $property, $this->buildCountExpression($this->getIdentifierField())))
@@ -91,8 +90,7 @@ readonly class QueryBuilderHelper
     {
         $qb = $this->createBaseQueryBuilder();
 
-        [$alias, $property] = $this->extractAliasAndProperty($facet->getProperty());
-        $this->updateQueryBuilderAssociations($qb, $alias);
+        [$alias, $property] = $this->joinPath($qb, $facet->getProperty());
 
         $qb
             ->select(\sprintf('min(%s.%s) as min, max(%s.%s) AS max', $alias, $property, $alias, $property));
@@ -169,27 +167,39 @@ readonly class QueryBuilderHelper
      *
      * @return array{0: string, 1: string}
      */
-    private function extractAliasAndProperty(string $property): array
-    {
-        if (str_contains($property, '.')) {
-            return explode('.', $property);
-        }
-
-        return [$this->search->getResolvedAdapterParameter(DoctrineAdapter::QUERY_BUILDER_ALIAS), $property];
-    }
-
-    private function updateQueryBuilderAssociations(QueryBuilder $qb, string $alias): void
+    /**
+     * Splits "brand", "o.brand", "bar.name" or "bar.parent.name" into the alias and property to
+     * query, left-joining each association on the way. A nested association gets the alias of its
+     * path ("bar_parent"), so two paths through the same relation share one join.
+     *
+     * @return array{string, string}
+     */
+    private function joinPath(QueryBuilder $qb, string $path): array
     {
         $baseAlias = $this->search->getResolvedAdapterParameter(DoctrineAdapter::QUERY_BUILDER_ALIAS);
-
-        if ($baseAlias === $alias) {
-            return;
+        $segments = explode('.', $path);
+        $property = array_pop($segments);
+        if ($segments && $segments[0] === $baseAlias) {
+            array_shift($segments);
         }
 
-        $metadata = $this->manager->getClassMetadata($this->search->getIndexName());
-        if (\array_key_exists($alias, $metadata->associationMappings) && !\in_array($alias, $qb->getAllAliases(), true)) {
-            $qb->leftJoin($baseAlias.'.'.$alias, $alias);
+        $alias = $baseAlias;
+        $class = $this->search->getIndexName();
+        foreach ($segments as $segment) {
+            $metadata = $this->manager->getClassMetadata($class);
+            if (!\array_key_exists($segment, $metadata->associationMappings)) {
+                // Not an association: an alias the search's own query builder joined.
+                return [$segment, $property];
+            }
+            $joined = $alias === $baseAlias ? $segment : $alias.'_'.$segment;
+            if (!\in_array($joined, $qb->getAllAliases(), true)) {
+                $qb->leftJoin($alias.'.'.$segment, $joined);
+            }
+            $alias = $joined;
+            $class = $metadata->getAssociationTargetClass($segment);
         }
+
+        return [$alias, $property];
     }
 
     /**
@@ -239,8 +249,7 @@ readonly class QueryBuilderHelper
             return;
         }
 
-        [$alias, $property] = $this->extractAliasAndProperty($filter->getProperty());
-        $this->updateQueryBuilderAssociations($qb, $alias);
+        [$alias, $property] = $this->joinPath($qb, $filter->getProperty());
 
         if ($filter instanceof TermFilter && $filter->hasValues()) {
             $parameterName = u(\sprintf('%s_%s_terms', $alias, $property))->snake()->toString();
