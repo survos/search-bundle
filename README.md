@@ -138,6 +138,18 @@ public function build(array $options = []): void
 }
 ```
 
+Every key above is a typed, documented argument of `ElasticsearchParameters`. An unknown key
+or an out-of-range value fails before the search runs, with every problem listed and a
+suggestion for a misspelling. List the options, or what one search resolves to:
+
+```bash
+bin/console survos:search:params es
+bin/console survos:search:params --search packages
+```
+
+The array may also be written as `new ElasticsearchParameters(index: 'packages', …)` for
+autocompletion; see [docs/elasticsearch.md](docs/elasticsearch.md#adapter-parameters-are-typed).
+
 `embeddingProvider` implements `Contract\EmbeddingProviderInterface::embed(string): array`
 or is a callable returning a list of floats. It embeds **queries**. The application
 chooses the model and must generate and persist document embeddings separately.

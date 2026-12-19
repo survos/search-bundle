@@ -20,6 +20,7 @@ use Survos\SearchBundle\Context\ContextProvider;
 use Survos\SearchBundle\Event\PostSearchEvent;
 use Survos\SearchBundle\Event\PreSearchEvent;
 use Survos\SearchBundle\EventSubscriber\ContextSubscriber;
+use Survos\SearchBundle\Parameters\TypedParametersAdapterInterface;
 use Survos\SearchBundle\Search\ResultSet\FacetValue;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -122,6 +123,14 @@ readonly class Searcher
     private function resolveAdapter(SearchInterface $search): AdapterInterface
     {
         $adapter = $this->adapterProvider->getAdapter($search->getAdapterName());
+
+        if ($adapter instanceof TypedParametersAdapterInterface) {
+            // Typed adapters validate through their parameters class: every problem at once,
+            // with ranges and suggestions. The array form is stored alongside it.
+            $search->setAdapterConfig($adapter::parametersClass()::fromArray($search->getAdapterParameters()));
+
+            return $adapter;
+        }
 
         $optionResolver = new OptionsResolver();
         $adapter->configureParameters($optionResolver);

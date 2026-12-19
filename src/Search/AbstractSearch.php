@@ -15,6 +15,7 @@ namespace Survos\SearchBundle\Search;
 
 use Survos\SearchBundle\Attribute\AsSearch;
 use Survos\SearchBundle\Exception\SearchException;
+use Survos\SearchBundle\Parameters\AdapterParametersInterface;
 use Survos\SearchBundle\Search\Url\DefaultUrlFormater;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -38,6 +39,8 @@ abstract class AbstractSearch implements SearchInterface, ResetInterface
 
     /** @var array<string, mixed> */
     private array $resolvedAdapterParameters = [];
+
+    private ?AdapterParametersInterface $adapterConfig = null;
 
     private bool $urlRewriting = false;
 
@@ -218,11 +221,14 @@ abstract class AbstractSearch implements SearchInterface, ResetInterface
     }
 
     /**
-     * @param array<string, mixed> $adapterParameters
+     * @param array<string, mixed>|AdapterParametersInterface $adapterParameters
      */
-    public function setAdapterParameters(array $adapterParameters): static
+    public function setAdapterParameters(array|AdapterParametersInterface $adapterParameters): static
     {
-        $this->adapterParameters = $adapterParameters;
+        // Stored as an array either way: parameter translators and AutoEntitySearch edit it
+        // as an array before the adapter resolves it.
+        $this->adapterParameters = $adapterParameters instanceof AdapterParametersInterface ? $adapterParameters->toArray() : $adapterParameters;
+        $this->adapterConfig = null;
 
         return $this;
     }
@@ -246,6 +252,31 @@ abstract class AbstractSearch implements SearchInterface, ResetInterface
     public function setResolvedAdapterParameters(array $resolvedAdapterParameters): static
     {
         $this->resolvedAdapterParameters = $resolvedAdapterParameters;
+        $this->adapterConfig = null;
+
+        return $this;
+    }
+
+    /**
+     * @template T of AdapterParametersInterface
+     *
+     * @param class-string<T> $class
+     *
+     * @return T
+     */
+    public function getAdapterConfig(string $class): AdapterParametersInterface
+    {
+        if (!$this->adapterConfig instanceof $class) {
+            $this->adapterConfig = $class::fromArray($this->resolvedAdapterParameters ?: $this->adapterParameters);
+        }
+
+        return $this->adapterConfig;
+    }
+
+    public function setAdapterConfig(AdapterParametersInterface $config): static
+    {
+        $this->resolvedAdapterParameters = $config->toArray();
+        $this->adapterConfig = $config;
 
         return $this;
     }

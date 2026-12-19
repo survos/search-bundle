@@ -31,6 +31,43 @@ Named searches may select a different adapter. Supported schemes include `elasti
 or `api_key` query parameter. `ca=/path/to/ca.crt` selects a private CA; keep credentials out
 of templates and browser state. The official PHP client is `elasticsearch/elasticsearch` 9.x.
 
+## Adapter parameters are typed
+
+Everything a search can set for this adapter is a constructor argument of
+`ElasticsearchParameters`, with its type, default, limits and a description. List them, or see
+what one search resolves to:
+
+```bash
+bin/console survos:search:params es
+bin/console survos:search:params --search bills_es
+```
+
+`setAdapterParameters()` still takes an array. It is mapped into the class before each search,
+and every problem is reported at once, a misspelling with a suggestion:
+
+```text
+Invalid ElasticsearchParameters:
+ - Unknown option "fuzzyness"; did you mean "fuzziness"?
+ - "fuzzyPrefixLength": 99 is above the maximum 10.
+```
+
+Or pass the object, for autocompletion while writing the search:
+
+```php
+$this->setAdapterParameters(new ElasticsearchParameters(
+    index: 'bills',
+    searchFields: ['identifier^8', 'title^4', 'fullText^0.5'],
+    fuzziness: '0',
+    prefixSearch: false,
+));
+```
+
+Adapter code reads `$search->getAdapterConfig(ElasticsearchParameters::class)->fuzziness`.
+`getResolvedAdapterParameter('fuzziness')` still works and returns the same value, with enums
+as their string value. Query-language fragments (`mappings`, `baseFilters`, `rankBoosts`) stay
+plain Elasticsearch arrays. To add a parameter, add a constructor argument with a `#[Param]`:
+the mapper, the OptionsResolver from `configureParameters()` and the listing all follow.
+
 ## Configure a vector-aware search
 
 For `AbstractFieldSearch`, call `parent::build($options)` first, then extend the resulting

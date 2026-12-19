@@ -62,6 +62,42 @@ Query adapters and index-maintenance tools have separate responsibilities:
 adapter, identify the owner of migrations, index construction, and document updates rather
 than assuming the query adapter or the shared indexing command performs those tasks.
 
+## Rule 3: an adapter's parameters are one typed class
+
+A search configures its adapter with `setAdapterParameters()`. For a typed adapter
+(Elasticsearch so far) those options are the constructor arguments of one final readonly
+class, and that class is the only place they are defined:
+
+```php
+final readonly class ElasticsearchParameters implements AdapterParametersInterface
+{
+    use AdapterParametersTrait;
+
+    public function __construct(
+        #[Param('Leading characters a typo may not change.', min: 0, max: 10)]
+        public int $fuzzyPrefixLength = 1,
+        public RetrievalMode $retrievalMode = RetrievalMode::Lexical,
+        // …
+    ) {}
+}
+```
+
+The adapter implements `TypedParametersAdapterInterface::parametersClass()` and reads
+`$search->getAdapterConfig(ElasticsearchParameters::class)`. From that one class:
+
+- `Searcher` maps the search's array into the object before each search
+  (`ParameterMapper`): names, types, enums, `#[Param]` limits (`min`, `max`, `pattern`,
+  `items`) and an optional `validate()` for rules between parameters, all reported at once;
+- `configureParameters()` builds its OptionsResolver with `ParameterMapper::configureResolver()`,
+  so code that still resolves arrays (elastic-bundle's older paths, `survos:search:index`)
+  applies the same rules;
+- `getResolvedAdapterParameter()` keeps returning the same values, enums as strings;
+- `survos:search:params` prints every parameter with its description.
+
+Engine query-language fragments stay plain arrays (`mappings`, `baseFilters`): they are the
+engine's JSON. To give another adapter typed parameters, write its class, implement
+`parametersClass()`, and switch its reads; searches need no change.
+
 ## See also
 
 - [defining-a-search.md](defining-a-search.md) — entity vs DTO, automatic vs manual

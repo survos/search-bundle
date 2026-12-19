@@ -15,12 +15,12 @@ final readonly class ElasticsearchQueryBuilder
     /** @return array<string, mixed> */
     public function build(Query $query, SearchInterface $search, ?string $forcedMode = null): array
     {
-        $mode = $forcedMode ?? ('lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $search->getResolvedAdapterParameter('retrievalMode'));
+        $mode = $forcedMode ?? ('lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $this->parameters($search)->retrievalMode->value);
         $queryString = trim($query->getQueryString());
         $filters = $this->filters($query, $search);
         // The search's scope within its index (baseFilters): part of the query itself, never the
         // post_filter, so facet counts are scoped too — a shared index holds far more than one search's rows.
-        $base = array_values($search->getResolvedAdapterParameter('baseFilters') ?? []);
+        $base = array_values($this->parameters($search)->baseFilters);
         $lexical = $this->lexicalQuery($queryString, $search, [...$base, ...$filters]);
 
         $body = [
@@ -30,22 +30,22 @@ final readonly class ElasticsearchQueryBuilder
             'track_scores' => true,
         ];
 
-        $sourceFields = $search->getResolvedAdapterParameter('sourceFields');
+        $sourceFields = $this->parameters($search)->sourceFields;
         if ([] !== $sourceFields) {
             $body['_source'] = $sourceFields;
         }
 
-        if ($search->getResolvedAdapterParameter('highlight')) {
+        if ($this->parameters($search)->highlight) {
             // searchFields may carry query-time boosts (title^3); highlight wants bare field names.
             // Fields kept out of _source have no text to highlight from.
             $highlightFields = array_values(array_diff(
-                array_unique(array_map(static fn (string $field): string => explode('^', $field, 2)[0], $search->getResolvedAdapterParameter('searchFields'))),
-                $search->getResolvedAdapterParameter('sourceExcludes') ?? [],
+                array_unique(array_map(static fn (string $field): string => explode('^', $field, 2)[0], $this->parameters($search)->searchFields)),
+                $this->parameters($search)->sourceExcludes,
             ));
             $body['highlight'] = ['encoder' => 'html', 'pre_tags' => ['<mark>'], 'post_tags' => ['</mark>'], 'fields' => array_fill_keys($highlightFields, ['number_of_fragments' => 0])];
         }
 
-        if ($search->getResolvedAdapterParameter('explain')) {
+        if ($this->parameters($search)->explain) {
             $body['explain'] = true;
         }
 
@@ -76,8 +76,8 @@ final readonly class ElasticsearchQueryBuilder
                         ['standard' => ['query' => $lexical]],
                         ['knn' => $this->knn($vector, $search, [...$base, ...$filters], $query)],
                     ],
-                    'rank_constant' => $search->getResolvedAdapterParameter('rankConstant'),
-                    'rank_window_size' => max($search->getResolvedAdapterParameter('rankWindowSize'), 'hybrid' === $query->getSearchMode() ? $query->getSemanticCandidates() : 0),
+                    'rank_constant' => $this->parameters($search)->rankConstant,
+                    'rank_window_size' => max($this->parameters($search)->rankWindowSize, 'hybrid' === $query->getSearchMode() ? $query->getSemanticCandidates() : 0),
                 ],
             ];
         }
@@ -86,7 +86,7 @@ final readonly class ElasticsearchQueryBuilder
         foreach ($search->getFacets() as $facet) {
             $property = $facet->getProperty();
             $field = $this->facetField($search, $property);
-            $values = ['terms' => ['field' => $field, 'size' => $search->getResolvedAdapterParameter('maxFacetValues')]];
+            $values = ['terms' => ['field' => $field, 'size' => $this->parameters($search)->maxFacetValues]];
             $scoped = in_array($mode, ['lexical', 'semantic'], true) || '' === $queryString;
             $aggs[$property] = $scoped
                 ? ['filter' => ['bool' => ['filter' => $this->filters($query, $search, $property)]], 'aggs' => ['values' => $values]]
@@ -103,7 +103,7 @@ final readonly class ElasticsearchQueryBuilder
                 }
             }
             $component = $facet->getDisplayComponent();
-            if (in_array($search->getResolvedAdapterParameter('mappings')[$property]['type'] ?? '', ['long', 'integer', 'double', 'float'], true)
+            if (in_array($this->parameters($search)->mappings[$property]['type'] ?? '', ['long', 'integer', 'double', 'float'], true)
                 || (is_string($component)
                 && is_subclass_of($component, \Survos\SearchBundle\Twig\Components\Facet\AbstractFacet::class)
                 && $component::usesFacetStats())) {
@@ -178,9 +178,9 @@ final readonly class ElasticsearchQueryBuilder
      */
     public function facetScopeQuery(Query $query, SearchInterface $search, string $property): array
     {
-        $mode = 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $search->getResolvedAdapterParameter('retrievalMode');
+        $mode = 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $this->parameters($search)->retrievalMode->value;
         $queryString = trim($query->getQueryString());
-        $filters = [...array_values($search->getResolvedAdapterParameter('baseFilters') ?? []), ...$this->filters($query, $search, $property)];
+        $filters = [...array_values($this->parameters($search)->baseFilters), ...$this->filters($query, $search, $property)];
 
         if ('semantic' === $mode && '' !== $queryString) {
             return $this->semanticQuery($queryString, $query, $search, $filters);
@@ -220,9 +220,14 @@ final readonly class ElasticsearchQueryBuilder
         return '.*'.$pattern.'.*';
     }
 
+    private function parameters(SearchInterface $search): ElasticsearchParameters
+    {
+        return $search->getAdapterConfig(ElasticsearchParameters::class);
+    }
+
     public function facetField(SearchInterface $search, string $property): string
     {
-        return $search->getResolvedAdapterParameter('facetFields')[$property] ?? $property;
+        return $this->parameters($search)->facetFields[$property] ?? $property;
     }
 
     /** @return list<string> */
@@ -246,8 +251,8 @@ final readonly class ElasticsearchQueryBuilder
      */
     private function semanticQuery(string $queryString, Query $query, SearchInterface $search, array $filters): array
     {
-        $field = $search->getResolvedAdapterParameter('vectorField');
-        $cutoff = $query->getMinimumSimilarity() ?? $search->getResolvedAdapterParameter('minimumSimilarity');
+        $field = $this->parameters($search)->vectorField;
+        $cutoff = $query->getMinimumSimilarity() ?? $this->parameters($search)->minimumSimilarity;
 
         return ['script_score' => [
             'query' => ['bool' => ['filter' => [...$filters, ['exists' => ['field' => $field]]]]],
@@ -264,11 +269,11 @@ final readonly class ElasticsearchQueryBuilder
      */
     private function lexicalQuery(string $query, SearchInterface $search, array $filters): array
     {
-        $boosts = array_values($search->getResolvedAdapterParameter('rankBoosts') ?? []);
+        $boosts = array_values($this->parameters($search)->rankBoosts);
         if ('' === $query) {
             return ['bool' => ['must' => [['match_all' => new \stdClass()]], 'filter' => $filters] + ([] === $boosts ? [] : ['should' => $boosts])];
         }
-        $fields = $search->getResolvedAdapterParameter('searchFields');
+        $fields = $this->parameters($search)->searchFields;
         // Quotes constrain the lexical query; unquoted terms retain OCR tolerance.
         preg_match_all('/"([^"\\r\\n]+)"/u', $query, $phrases);
         if ([] !== $phrases[1]) {
@@ -290,12 +295,12 @@ final readonly class ElasticsearchQueryBuilder
         $clauses = [
             ['multi_match' => $exact + ['boost' => 3]],
             ['multi_match' => $exact + [
-                'fuzziness' => $search->getResolvedAdapterParameter('fuzziness'),
-                'prefix_length' => $search->getResolvedAdapterParameter('fuzzyPrefixLength'),
+                'fuzziness' => $this->parameters($search)->fuzziness,
+                'prefix_length' => $this->parameters($search)->fuzzyPrefixLength,
                 'max_expansions' => 50,
             ]],
         ];
-        if ($search->getResolvedAdapterParameter('prefixSearch')) {
+        if ($this->parameters($search)->prefixSearch) {
             $clauses[] = ['multi_match' => ['query' => $query, 'fields' => $fields, 'type' => 'bool_prefix', 'operator' => 'and', 'boost' => 2]];
         }
 
@@ -305,16 +310,16 @@ final readonly class ElasticsearchQueryBuilder
     /** @return list<float> */
     private function queryVector(string $query, SearchInterface $search, bool $semantic = false): array
     {
-        if ('' === $query || (!$semantic && 'lexical' === $search->getResolvedAdapterParameter('retrievalMode'))) {
+        if ('' === $query || (!$semantic && 'lexical' === $this->parameters($search)->retrievalMode->value)) {
             return [];
         }
 
-        $vector = $search->getResolvedAdapterParameter('queryVector');
+        $vector = $this->parameters($search)->queryVector;
         if (is_callable($vector)) {
             $vector = $vector($query);
         }
         if (null === $vector) {
-            $provider = $search->getResolvedAdapterParameter('embeddingProvider');
+            $provider = $this->parameters($search)->embeddingProvider;
             $vector = $provider instanceof EmbeddingProviderInterface
                 ? $provider->embed($query)
                 : (is_callable($provider) ? $provider($query) : null);
@@ -334,15 +339,15 @@ final readonly class ElasticsearchQueryBuilder
     private function knn(array $vector, SearchInterface $search, array $filters, Query $query): array
     {
         $knn = [
-            'field' => $search->getResolvedAdapterParameter('vectorField'),
+            'field' => $this->parameters($search)->vectorField,
             'query_vector' => $vector,
-            'k' => $search->getResolvedAdapterParameter('k'),
-            'num_candidates' => $search->getResolvedAdapterParameter('numCandidates'),
+            'k' => $this->parameters($search)->k,
+            'num_candidates' => $this->parameters($search)->numCandidates,
         ];
         if ('hybrid' === $query->getSearchMode()) {
             $knn['k'] = $query->getSemanticCandidates();
             $knn['num_candidates'] = max($knn['num_candidates'], $knn['k']);
-            $knn['similarity'] = $query->getMinimumSimilarity() ?? $search->getResolvedAdapterParameter('minimumSimilarity');
+            $knn['similarity'] = $query->getMinimumSimilarity() ?? $this->parameters($search)->minimumSimilarity;
         }
         if ([] !== $filters) {
             $knn['filter'] = ['bool' => ['filter' => $filters]];
@@ -355,7 +360,7 @@ final readonly class ElasticsearchQueryBuilder
     private function filters(Query $query, SearchInterface $search, ?string $except = null): array
     {
         $filters = [];
-        $facetFields = $search->getResolvedAdapterParameter('facetFields');
+        $facetFields = $this->parameters($search)->facetFields;
         foreach ($query->getActiveFilters() as $filter) {
             if ($filter->getProperty() === $except) {
                 continue;
@@ -386,15 +391,15 @@ final readonly class ElasticsearchQueryBuilder
     /** @return list<array<string, array{order: string}>> */
     private function sort(Query $query, SearchInterface $search): array
     {
-        $id = $search->getResolvedAdapterParameter('idField');
-        $mapping = $search->getResolvedAdapterParameter('mappings')[$id] ?? [];
+        $id = $this->parameters($search)->idField;
+        $mapping = $this->parameters($search)->mappings[$id] ?? [];
         $idSort = [] === $mapping ? null : (($mapping['type'] ?? null) === 'text' ? $id.'.keyword' : $id);
         $activeSort = $query->getActiveSort();
         if (!is_string($activeSort) || !str_contains($activeSort, ':')) {
             return null === $idSort ? [] : [['_score' => 'desc'], [$idSort => ['order' => 'asc']]];
         }
         [$property, $direction] = explode(':', $activeSort, 2);
-        $field = $search->getResolvedAdapterParameter('sortFields')[$property] ?? null;
+        $field = $this->parameters($search)->sortFields[$property] ?? null;
         $direction = strtolower($direction);
         if (!is_string($field) || !in_array($direction, ['asc', 'desc'], true)) {
             return [];

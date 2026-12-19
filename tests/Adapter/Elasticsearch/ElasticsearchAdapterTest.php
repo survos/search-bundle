@@ -7,6 +7,7 @@ namespace Survos\SearchBundle\Tests\Adapter\Elasticsearch;
 use PHPUnit\Framework\TestCase;
 use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchAdapter;
 use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchClientInterface;
+use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchParameters;
 use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchQueryBuilder;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\SearchInterface;
@@ -99,6 +100,7 @@ final class ElasticsearchAdapterTest extends TestCase
         $search->method('getIndexName')->willReturn('packages');
         $search->method('getResolvedAdapterParameter')
             ->willReturnCallback(static fn (string $name): mixed => $parameters[$name] ?? null);
+        $search->method('getAdapterConfig')->willReturn(ElasticsearchParameters::fromArray($parameters));
         $search->method('getFacets')->willReturn([]);
 
         return $search;

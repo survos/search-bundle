@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Survos\SearchBundle\Tests\Adapter\Elasticsearch;
 
 use PHPUnit\Framework\TestCase;
+use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchParameters;
 use Survos\SearchBundle\Adapter\Elasticsearch\ElasticsearchQueryBuilder;
 use Survos\SearchBundle\Search\Filter\RangeFilter;
 use Survos\SearchBundle\Search\Query;
@@ -185,6 +186,7 @@ final class ElasticsearchQueryBuilderTest extends TestCase
         $search = $this->createStub(SearchInterface::class);
         $search->method('getResolvedAdapterParameter')
             ->willReturnCallback(static fn (string $name): mixed => $parameters[$name]);
+        $search->method('getAdapterConfig')->willReturn(ElasticsearchParameters::fromArray($parameters));
         $search->method('getFacets')->willReturn([]);
 
         return $search;

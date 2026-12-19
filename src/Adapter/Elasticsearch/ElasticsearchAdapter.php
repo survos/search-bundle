@@ -7,7 +7,8 @@ namespace Survos\SearchBundle\Adapter\Elasticsearch;
 use Survos\SearchBundle\Adapter\AdapterInterface;
 use Survos\SearchBundle\Adapter\FacetValueSearchAdapterInterface;
 use Survos\SearchBundle\Adapter\SemanticSearchAdapterInterface;
-use Survos\SearchBundle\Contract\EmbeddingProviderInterface;
+use Survos\SearchBundle\Parameters\ParameterMapper;
+use Survos\SearchBundle\Parameters\TypedParametersAdapterInterface;
 use Survos\SearchBundle\Search\Filter\RangeFilter;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
@@ -21,7 +22,7 @@ use Survos\SearchBundle\Search\SearchInterface;
 use Survos\SearchBundle\Service\ElasticIndexNameResolver;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
-final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticSearchAdapterInterface, FacetValueSearchAdapterInterface, \Survos\SearchBundle\Adapter\HybridSearchAdapterInterface
+final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticSearchAdapterInterface, FacetValueSearchAdapterInterface, \Survos\SearchBundle\Adapter\HybridSearchAdapterInterface, TypedParametersAdapterInterface
 {
     public function __construct(
         private ElasticsearchClientInterface $client,
@@ -32,99 +33,20 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
     ) {
     }
 
+    public static function parametersClass(): string
+    {
+        return ElasticsearchParameters::class;
+    }
+
+    /** Defaults, types and limits all come from ElasticsearchParameters. */
     public function configureParameters(OptionsResolver $resolver): void
     {
-        $resolver->setDefaults([
-            'index' => null,
-            // A cluster-wide index another app writes (e.g. folio-bundle's folio_item): queried by
-            // its own name, without this app's index_prefix. Read it with baseFilters, never write it.
-            'sharedIndex' => false,
-            // Filter clauses every query carries, the scope of this search within its index.
-            'baseFilters' => [],
-            // Scoring-only clauses (bool `should`): they reorder hits, never drop one. E.g.
-            // {"constant_score": {"filter": {"term": {"hasImage": true}}, "boost": 100}} ranks rows
-            // with an image first, each group still by relevance.
-            'rankBoosts' => [],
-            'searchFields' => [],
-            'sourceFields' => [],
-            // Fields indexed for matching but never stored in _source (e.g. a bill's full text):
-            // written into the mapping as _source.excludes when elastic-bundle creates the index.
-            // They are searchable but never returned or highlighted; changing the list needs a rebuild.
-            'sourceExcludes' => [],
-            'facetFields' => [],
-            'sortFields' => [],
-            'mappings' => [],
-            'idField' => 'id',
-            'documentProvider' => null,
-            'documentMapper' => null,
-            'embeddingText' => null,
-            'embeddingProvider' => null,
-            'queryVector' => null,
-            'retrievalMode' => 'lexical',
-            'minimumSimilarity' => 0.35,
-            // Meilisearch's typo thresholds: none below 5 characters, one up to 8, two from 9.
-            // Plain AUTO allows a typo from 3 characters, so "geo" matched "seo" and "gen".
-            'fuzziness' => 'AUTO:5,9',
-            // Leading characters a typo may not touch. 1 keeps "geo" from reaching "seo" even in
-            // a longer word, and makes the fuzzy expansion far cheaper.
-            'fuzzyPrefixLength' => 1,
-            'prefixSearch' => true,
-            'vectorField' => 'embedding',
-            'vectorDimensions' => null,
-            'vectorSimilarity' => 'cosine',
-            'k' => 20,
-            'numCandidates' => 100,
-            'rankConstant' => 60,
-            'rankWindowSize' => 100,
-            'maxFacetValues' => 100,
-            // Mirrors index.max_result_window. Elasticsearch rejects from + size beyond this
-            // outright ("Result window is too large"), so the Pagination component clamps the page
-            // count against it rather than rendering links that are guaranteed to 400. Raise it
-            // only alongside the index setting -- and prefer search_after (survos/mono#42 item 7),
-            // since the cost of a deep `from` is what the limit is protecting the cluster from.
-            'maxResultWindow' => 10000,
-            'highlight' => true,
-            'explain' => false,
-        ]);
-
-        $resolver->setAllowedTypes('minimumSimilarity', ['int', 'float']);
-        $resolver->setAllowedValues('minimumSimilarity', static fn (int|float $value): bool => is_finite((float) $value) && $value >= -1 && $value <= 1);
-        $resolver->setAllowedTypes('index', ['null', 'string']);
-        $resolver->setAllowedTypes('sharedIndex', 'bool');
-        $resolver->setAllowedTypes('baseFilters', 'array');
-        $resolver->setAllowedTypes('rankBoosts', 'array');
-        $resolver->setAllowedTypes('searchFields', 'string[]');
-        $resolver->setAllowedTypes('sourceFields', 'string[]');
-        $resolver->setAllowedTypes('sourceExcludes', 'string[]');
-        $resolver->setAllowedTypes('facetFields', 'array');
-        $resolver->setAllowedTypes('sortFields', 'array');
-        $resolver->setAllowedTypes('mappings', 'array');
-        $resolver->setAllowedTypes('idField', 'string');
-        $resolver->setAllowedTypes('documentProvider', ['null', 'iterable', 'callable']);
-        $resolver->setAllowedTypes('documentMapper', ['null', 'callable']);
-        $resolver->setAllowedTypes('embeddingText', ['null', 'callable']);
-        $resolver->setAllowedTypes('embeddingProvider', ['null', 'callable', EmbeddingProviderInterface::class]);
-        $resolver->setAllowedTypes('queryVector', ['null', 'array', 'callable']);
-        $resolver->setAllowedValues('retrievalMode', ['lexical', 'vector', 'hybrid']);
-        $resolver->setAllowedTypes('vectorField', 'string');
-        $resolver->setAllowedTypes('vectorDimensions', ['null', 'int']);
-        $resolver->setAllowedValues('vectorSimilarity', ['cosine', 'dot_product', 'l2_norm', 'max_inner_product']);
-        foreach (['k', 'numCandidates', 'rankConstant', 'rankWindowSize', 'maxFacetValues', 'maxResultWindow'] as $integer) {
-            $resolver->setAllowedTypes($integer, 'int');
-        }
-        $resolver->setAllowedTypes('fuzziness', ['string', 'int']);
-        $resolver->setAllowedTypes('fuzzyPrefixLength', 'int');
-        $resolver->setAllowedTypes('prefixSearch', 'bool');
-        $resolver->setAllowedTypes('highlight', 'bool');
-        $resolver->setAllowedTypes('explain', 'bool');
+        ParameterMapper::configureResolver($resolver, ElasticsearchParameters::class);
     }
 
     public function supportsSemanticSearch(SearchInterface $search): bool
     {
-        $parameters = $search->getResolvedAdapterParameters() ?: $search->getAdapterParameters();
-
-        return ($parameters['vectorSimilarity'] ?? 'cosine') === 'cosine'
-            && (($parameters['queryVector'] ?? null) !== null || ($parameters['embeddingProvider'] ?? null) !== null);
+        return $search->getAdapterConfig(ElasticsearchParameters::class)->supportsSemantic();
     }
 
     public function supportsHybridSearch(SearchInterface $search): bool
@@ -138,7 +60,7 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
         try {
             $response = $this->client->search($index, $this->queryBuilder->build($query, $search));
         } catch (\Throwable $exception) {
-            if (('hybrid' === $search->getResolvedAdapterParameter('retrievalMode') || 'hybrid' === $query->getSearchMode())
+            if ((RetrievalMode::Hybrid === $this->parameters($search)->retrievalMode || 'hybrid' === $query->getSearchMode())
                 && str_contains($exception->getMessage(), 'Reciprocal Rank Fusion (RRF)')) {
                 $response = $this->clientSideRrf($index, $query, $search);
             } else {
@@ -158,7 +80,7 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
                 (float) ($rawHit['_score'] ?? 0.0),
                 array_filter([
                     'engine' => 'elasticsearch',
-                    'mode' => 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $search->getResolvedAdapterParameter('retrievalMode'),
+                    'mode' => 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $this->parameters($search)->retrievalMode->value,
                     'index' => $rawHit['_index'] ?? $index,
                     'highlight' => $rawHit['highlight'] ?? null,
                     'explanation' => $rawHit['_explanation'] ?? null,
@@ -182,12 +104,12 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
             ->setFacetStats($stats)
             ->setMetadata([
                 'engine' => 'elasticsearch',
-                'mode' => 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $search->getResolvedAdapterParameter('retrievalMode'),
+                'mode' => 'lexical' !== $query->getSearchMode() ? $query->getSearchMode() : $this->parameters($search)->retrievalMode->value,
                 'took' => (int) ($response['took'] ?? 0),
                 'timedOut' => (bool) ($response['timed_out'] ?? false),
                 'shards' => $response['_shards'] ?? [],
                 'hybridImplementation' => $response['_search_bundle_hybrid'] ?? (
-                    'hybrid' === $search->getResolvedAdapterParameter('retrievalMode') ? 'native_rrf' : null
+                    RetrievalMode::Hybrid === $this->parameters($search)->retrievalMode ? 'native_rrf' : null
                 ),
             ]);
     }
@@ -233,7 +155,7 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
             $rawStats = $response['aggregations'][$property]['stats'] ?? $response['aggregations'][$property.'__stats'] ?? null;
             if (is_array($rawStats)) {
                 // On a date field the stats come back as epoch milliseconds.
-                $isDate = 'date' === ($search->getResolvedAdapterParameter('mappings')[$property]['type'] ?? null) && null !== $rawStats['min'];
+                $isDate = 'date' === ($this->parameters($search)->mappings[$property]['type'] ?? null) && null !== $rawStats['min'];
                 $bound = static fn (mixed $value): float|\DateTimeImmutable => $isDate
                     ? (\DateTimeImmutable::createFromFormat('U.u', sprintf('%.3F', (float) $value / 1000)) ?: (float) $value)
                     : (float) $value;
@@ -261,7 +183,7 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
             }
             // A terms include pattern only applies to string terms; numbers, dates and booleans are
             // few enough to list in full instead.
-            $type = $search->getResolvedAdapterParameter('mappings')[$property]['type'] ?? 'keyword';
+            $type = $this->parameters($search)->mappings[$property]['type'] ?? 'keyword';
 
             return in_array($type, ['keyword', 'text', 'constant_keyword', 'wildcard'], true);
         }
@@ -410,6 +332,11 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
         return $this->nameResolver->uidForRaw(strtolower($relation->index));
     }
 
+    private function parameters(SearchInterface $search): ElasticsearchParameters
+    {
+        return $search->getAdapterConfig(ElasticsearchParameters::class);
+    }
+
     /**
      * Never derive an index name here. ElasticIndexNameResolver is the single source of truth,
      * shared with the write path in elastic-bundle — this method used to have its own fallback and
@@ -428,12 +355,12 @@ final readonly class ElasticsearchAdapter implements AdapterInterface, SemanticS
         $candidateQuery
             ->setCurrentPage(1)
             ->setActiveHitsPerPage(max(
-                (int) $search->getResolvedAdapterParameter('rankWindowSize'),
+                $this->parameters($search)->rankWindowSize,
                 'hybrid' === $query->getSearchMode() ? $query->getSemanticCandidates() : $query->getCurrentPage() * $query->getActiveHitsPerPage(),
             ));
         $lexical = $this->client->search($index, $this->queryBuilder->build($candidateQuery, $search, 'lexical'));
         $vector = $this->client->search($index, $this->queryBuilder->build($candidateQuery, $search, 'vector'));
-        $constant = max(1, (int) $search->getResolvedAdapterParameter('rankConstant'));
+        $constant = $this->parameters($search)->rankConstant;
         $fused = [];
 
         foreach (['lexical' => $lexical, 'vector' => $vector] as $source => $response) {
