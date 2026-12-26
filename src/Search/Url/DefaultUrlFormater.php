@@ -94,9 +94,12 @@ class DefaultUrlFormater implements UrlFormaterInterface
         }
 
         if ($s = $currentRequest->parameters[self::SORT_BY] ?? null) {
-            $availableSorts = $search->getAvailableSorts();
-            if (isset($availableSorts[(string) $s])) {
-                $query->setActiveSort((string) $s);
+            // getAvailableSorts() is a list of Sort objects, not a map keyed by sort key.
+            foreach ($search->getAvailableSorts() as $sort) {
+                if ($sort->getKey() === $s) {
+                    $query->setActiveSort($s);
+                    break;
+                }
             }
         }
 

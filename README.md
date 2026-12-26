@@ -280,6 +280,31 @@ PHP for portability across Doctrine databases; large catalogs should use a searc
 index or a normalized tag relation instead.
 
 
+## edge-search over HTTP
+
+`edge-search://[token@]host[:port]` (or `edge-search+https://`) queries an
+`edge-search-server` collection: a small file index whose text stays in DuckDB. It suits
+text-heavy data that rarely changes, such as historic newspapers.
+
+```yaml
+survos_search:
+    adapters:
+        edge: '%env(EDGE_SEARCH_DSN)%'
+```
+
+```php
+$this->setAdapterParameters(['collection' => 'rappnews5254', 'rangeFacets' => ['year']])
+    ->addFacet('kind', 'Kind')
+    ->addFacet('year', 'Year', RangeSlider::class)
+    ->addAvailableSort('date:desc', 'Newest first');
+```
+
+Searchable, facet and sort fields are defined in the server's collection config, which also owns
+index building. `survos:search:params edge` lists the adapter's parameters. Selections within a
+facet are ORed and its counts ignore its own selection. Lexical search only: there are no
+vectors, relation facets or facet value search. When the result set's `totalExact` metadata is
+false (phrases with 1,000 matches or more), the total can be far too high.
+
 ## DuckDB dataset search
 
 The `duckdb://<provider>` adapter queries native PDO DuckDB connections. Implement

@@ -130,6 +130,7 @@ final class SurvosSearchBundle extends AbstractUxBundle
 
         $services = $container->services()->defaults()->autowire()->autoconfigure();
         $services->set(Adapter\DuckDb\DuckDbFactory::class);
+        $services->set(Adapter\EdgeSearch\EdgeSearchFactory::class);
         $services->set(Adapter\DuckDb\DuckDbFtsIndexer::class);
         if ($builder->getParameter('kernel.debug')) {
             $services->set(Profiler\DuckDbQueryRecorder::class)->arg('$shared', null);

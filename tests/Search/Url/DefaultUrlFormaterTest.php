@@ -19,6 +19,7 @@ use Survos\SearchBundle\Search\Filter\RangeFilter;
 use Survos\SearchBundle\Search\Filter\TermFilter;
 use Survos\SearchBundle\Search\Query;
 use Survos\SearchBundle\Search\SearchInterface;
+use Survos\SearchBundle\Search\Sort;
 use Survos\SearchBundle\Search\Url\CurrentRequest;
 use Survos\SearchBundle\Search\Url\DefaultUrlFormater;
 use Survos\SearchBundle\Twig\Components\Facet\RangeInput;
@@ -154,8 +155,9 @@ final class DefaultUrlFormaterTest extends TestCase
             new Facet('o.popularity', 'popularity', RangeInput::class),
         ]);
         $search->method('getAvailableSorts')->willReturn([
-            'popularity' => 'Popularity',
-            'price' => 'Price',
+            new Sort(null, 'Relevance'),
+            new Sort('price', 'Price'),
+            new Sort('popularity', 'Popularity'),
         ]);
 
         $formater->applyFilters($currentRequest, $search, $query);
@@ -238,8 +240,8 @@ final class DefaultUrlFormaterTest extends TestCase
         $search = $this->createStub(SearchInterface::class);
         $search->method('getFacets')->willReturn([]);
         $search->method('getAvailableSorts')->willReturn([
-            'price' => 'Price',
-            'name' => 'Name',
+            new Sort('price', 'Price'),
+            new Sort('name', 'Name'),
         ]);
 
         $formater->applyFilters($currentRequest, $search, $query);

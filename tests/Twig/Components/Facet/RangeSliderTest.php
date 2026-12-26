@@ -52,10 +52,10 @@ class RangeSliderTest extends AbstractComponentTestCase
         $this->assertStringContainsString('class="ux-search-facet__title-text"', $rendered->toString());
         $this->assertStringContainsString('>Price</span>', $rendered->toString());
         $this->assertStringContainsString('data-ux-search-facet-toggle', $rendered->toString());
-        $this->assertStringContainsString('click->ux-search#toggleFacetCollapse', $rendered->toString());
+        $this->assertStringContainsString('click->survos--search-bundle--ux-search#toggleFacetCollapse', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-facet__collapse btn btn-action btn-sm"', $rendered->toString());
         $this->assertStringContainsString('aria-expanded="true"', $rendered->toString());
-        $this->assertStringContainsString('data-action="ux-search#toggleFacetCollapse"', $rendered->toString());
+        $this->assertStringContainsString('data-action="survos--search-bundle--ux-search#toggleFacetCollapse"', $rendered->toString());
         $this->assertStringContainsString('class="card-body ux-search-facet__panel"', $rendered->toString());
 
         $this->assertStringContainsString('id="price-min"', $rendered->toString());

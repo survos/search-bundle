@@ -59,10 +59,10 @@ class RefinementListTest extends AbstractComponentTestCase
         $this->assertStringContainsString('class="ux-search-facet__title-text ux-search-refinement-list__title-text"', $rendered->toString());
         $this->assertStringContainsString('>Brand</span>', $rendered->toString());
         $this->assertStringContainsString('data-ux-search-facet-toggle', $rendered->toString());
-        $this->assertStringContainsString('click->ux-search#toggleFacetCollapse', $rendered->toString());
+        $this->assertStringContainsString('click->survos--search-bundle--ux-search#toggleFacetCollapse', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-facet__collapse ux-search-refinement-list__collapse btn btn-action btn-sm"', $rendered->toString());
         $this->assertStringContainsString('aria-expanded="true"', $rendered->toString());
-        $this->assertStringContainsString('data-action="ux-search#toggleFacetCollapse"', $rendered->toString());
+        $this->assertStringContainsString('data-action="survos--search-bundle--ux-search#toggleFacetCollapse"', $rendered->toString());
         $this->assertStringContainsString('data-ux-search-facet-panel', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-refinement-list__sort dropdown"', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-refinement-list__sort-toggle btn btn-action btn-sm dropdown-toggle"', $rendered->toString());
@@ -77,19 +77,19 @@ class RefinementListTest extends AbstractComponentTestCase
 
         // GoPro
         $this->assertStringContainsString('<label class="ux-search-refinement-list__label" for="brand-GoPro">', $rendered->toString());
-        $this->assertStringContainsString('<span class="ux-search-refinement-list__label-text" data-ux-search--refinement-list-target="label">GoPro</span>', $rendered->toString());
-        $this->assertStringContainsString('<span class="ux-search-refinement-list__count" data-ux-search--refinement-list-target="count">10</span>', $rendered->toString());
+        $this->assertStringContainsString('<span class="ux-search-refinement-list__label-text" data-survos--search-bundle--ux-search--refinement-list-target="label">GoPro</span>', $rendered->toString());
+        $this->assertStringContainsString('<span class="ux-search-refinement-list__count" data-survos--search-bundle--ux-search--refinement-list-target="count">10</span>', $rendered->toString());
 
         // Apple
         $this->assertStringContainsString('<label class="ux-search-refinement-list__label" for="brand-Apple">', $rendered->toString());
-        $this->assertStringContainsString('<span class="ux-search-refinement-list__label-text" data-ux-search--refinement-list-target="label">Apple</span>', $rendered->toString());
-        $this->assertStringContainsString('<span class="ux-search-refinement-list__count" data-ux-search--refinement-list-target="count">50</span>', $rendered->toString());
+        $this->assertStringContainsString('<span class="ux-search-refinement-list__label-text" data-survos--search-bundle--ux-search--refinement-list-target="label">Apple</span>', $rendered->toString());
+        $this->assertStringContainsString('<span class="ux-search-refinement-list__count" data-survos--search-bundle--ux-search--refinement-list-target="count">50</span>', $rendered->toString());
         $this->assertStringContainsString('id="brand-Apple" checked data-action="live#action"', $rendered->toString());
 
         // Samsung
         $this->assertStringContainsString('<label class="ux-search-refinement-list__label" for="brand-Samsung">', $rendered->toString());
-        $this->assertStringContainsString('<span class="ux-search-refinement-list__label-text" data-ux-search--refinement-list-target="label">Samsung</span>', $rendered->toString());
-        $this->assertStringContainsString('<span class="ux-search-refinement-list__count" data-ux-search--refinement-list-target="count">20</span>', $rendered->toString());
+        $this->assertStringContainsString('<span class="ux-search-refinement-list__label-text" data-survos--search-bundle--ux-search--refinement-list-target="label">Samsung</span>', $rendered->toString());
+        $this->assertStringContainsString('<span class="ux-search-refinement-list__count" data-survos--search-bundle--ux-search--refinement-list-target="count">20</span>', $rendered->toString());
     }
 
     public function testComponentRendersSearchWhenValuesExceedLimit(): void
@@ -120,9 +120,9 @@ class RefinementListTest extends AbstractComponentTestCase
 
         $this->assertStringContainsString('class="ux-search-refinement-list__sort dropdown"', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-refinement-list__search-input ux-search-input form-control form-control-sm"', $rendered->toString());
-        $this->assertStringContainsString('data-action="input->ux-search--refinement-list#search"', $rendered->toString());
+        $this->assertStringContainsString('data-action="input->survos--search-bundle--ux-search--refinement-list#search"', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-refinement-list__no-results text-secondary small"', $rendered->toString());
-        $this->assertStringContainsString('data-ux-search--refinement-list-target="noResults"', $rendered->toString());
+        $this->assertStringContainsString('data-survos--search-bundle--ux-search--refinement-list-target="noResults"', $rendered->toString());
         $this->assertStringContainsString('No search results', $rendered->toString());
         $this->assertStringContainsString('class="ux-search-refinement-list__show-more"', $rendered->toString());
     }

@@ -56,6 +56,7 @@ Query adapters and index-maintenance tools have separate responsibilities:
 | Elasticsearch | `survos/elastic-bundle`: create/populate/rebuild and alias management |
 | SQLite FTS5 / PostgreSQL text search | Database-native index configuration and `survos:search:index` where supported |
 | DuckDB | Consumer-owned immutable dataset; optional `DuckDbFtsIndexer` during preparation |
+| edge-search | `edge-search-server`: collection config and `build-index` |
 
 `ElasticsearchAdapter` queries the index; it no longer exposes `ensureIndex()` or
 `bulkIndex()`. `SearchIndexCommand` explicitly skips external indexes. When adding an
@@ -65,7 +66,7 @@ than assuming the query adapter or the shared indexing command performs those ta
 ## Rule 3: an adapter's parameters are one typed class
 
 A search configures its adapter with `setAdapterParameters()`. For a typed adapter
-(Elasticsearch so far) those options are the constructor arguments of one final readonly
+(Elasticsearch and edge-search so far) those options are the constructor arguments of one final readonly
 class, and that class is the only place they are defined:
 
 ```php
